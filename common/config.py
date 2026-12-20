@@ -1,0 +1,63 @@
+
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import (
+    Field,
+    PositiveInt,
+    RedisDsn,
+    model_validator,
+)
+from pydantic_settings import (
+    BaseSettings,
+    SettingsConfigDict,
+)
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+
+    # Redis configuration
+    redis_url: RedisDsn = Field(
+        default="redis://127.0.0.1:6379/0",
+        repr=False,
+    )
+
+    # Worker heartbeat configuration
+    heartbeat_interval_seconds: PositiveInt = 3
+    heartbeat_ttl_seconds: PositiveInt = 10
+
+    # Reaper configuration
+    reaper_interval_seconds: PositiveInt = 2
+
+    # Job execution configuration
+    max_attempts: PositiveInt = 3
+
+    model_config = SettingsConfigDict(
+        env_file=PROJECT_ROOT / ".env",
+        env_file_encoding="utf-8",
+        env_prefix="DTQ_",
+        extra="forbid",
+        frozen=True,
+    )
+
+    @model_validator(mode="after")
+    def validate_heartbeat_config(self) -> "Settings":
+
+        if (
+            self.heartbeat_ttl_seconds
+            < 2 * self.heartbeat_interval_seconds
+        ):
+            raise ValueError(
+                "Heartbeat TTL must be at least twice "
+                "the heartbeat interval."
+            )
+
+        return self
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
