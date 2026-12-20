@@ -25,6 +25,11 @@ class Settings(BaseSettings):
         repr=False,
     )
 
+    redis_max_connections: int = Field(default=16, ge=2)
+    redis_connect_timeout_seconds: PositiveInt = 2
+    redis_socket_timeout_seconds: PositiveInt = 5
+    redis_health_check_interval_seconds: PositiveInt = 15
+
     # Worker heartbeat configuration
     heartbeat_interval_seconds: PositiveInt = 3
     heartbeat_ttl_seconds: PositiveInt = 10
