@@ -1,4 +1,5 @@
-
+from collections.abc import Iterator
+from uuid import UUID
 from redis import Redis
 
 from common.constants import (
@@ -9,6 +10,7 @@ from common.constants import (
 )
 from common.models import Job
 
+_SCAN_BATCH_SIZE = 100
 
 _ENQUEUE_SCRIPT = """
 local job_type = redis.call("TYPE", KEYS[1]).ok
@@ -53,6 +55,9 @@ return 1
 
 class JobAlreadyExistsError(Exception):
     """Raised when a job ID has already been registered."""
+
+class QueueDataError(Exception):
+    """Raised when stored queue data is inconsistent."""
 
 
 class TaskQueue:
@@ -107,3 +112,176 @@ class TaskQueue:
             )
 
         return job
+
+    
+    @staticmethod
+    def _decode_job(
+        job_id: UUID | str,
+        record: dict[str, str],
+    ) -> Job:
+
+        """Deserialize and validate stored job metadata."""
+
+        try:
+            job = Job.from_redis_hash(record)
+
+            if job.id != UUID(str(job_id)):
+                raise ValueError(
+                    "Stored job ID does not match its Redis key."
+                )
+
+        except ValueError as error:
+            raise QueueDataError(
+                f"Invalid stored metadata for job {job_id}."
+            ) from error
+
+        return job
+
+    def get_job(self, job_id: UUID | str) -> Job | None:
+
+        """Retrieve a job by its unique identifier."""
+
+        key = job_key(job_id)
+
+        record = self._client.hgetall(key)
+
+        if not record:
+            return None
+
+        return self._decode_job(job_id, record)
+
+    def _iter_job_id_batches(self) -> Iterator[list[str]]:
+
+        """Iterate through registered job IDs in bounded batches."""
+
+        seen: set[str] = set()
+        batch: list[str] = []
+
+        for member in self._client.sscan_iter(
+            JOBS_INDEX_KEY,
+            count=_SCAN_BATCH_SIZE,
+        ):
+
+            try:
+                job_id = str(UUID(member))
+
+            except ValueError as error:
+                raise QueueDataError(
+                    f"Invalid job ID in index: {member}"
+                ) from error
+
+            if member != job_id:
+                raise QueueDataError(
+                    f"Non-canonical job ID in index: {member}"
+                )
+
+            if job_id in seen:
+                continue
+
+            seen.add(job_id)
+            batch.append(job_id)
+
+            if len(batch) == _SCAN_BATCH_SIZE:
+                yield batch
+                batch = []
+
+        if batch:
+            yield batch
+
+    def list_jobs(
+        self,
+        status: JobStatus | None = None,
+    ) -> list[Job]:
+
+        """Retrieve registered jobs with optional status filtering."""
+
+        if status is not None:
+            status = JobStatus(status)
+
+        jobs: list[Job] = []
+
+        for batch in self._iter_job_id_batches():
+
+            with self._client.pipeline(
+                transaction=False
+            ) as pipe:
+
+                for job_id in batch:
+                    pipe.hgetall(job_key(job_id))
+
+                records = pipe.execute()
+
+            for job_id, record in zip(
+                batch,
+                records,
+                strict=True,
+            ):
+
+                if not record:
+                    raise QueueDataError(
+                        f"Indexed job {job_id} has no metadata."
+                    )
+
+                job = self._decode_job(job_id, record)
+
+                if status is None or job.status == status:
+                    jobs.append(job)
+
+        jobs.sort(
+            key=lambda job: (
+                job.created_at,
+                str(job.id),
+            ),
+            reverse=True,
+        )
+
+        return jobs
+
+    def get_stats(self) -> dict[str, int]:
+
+        """Calculate registered job counts by execution status."""
+
+        stats = {
+            status.value.lower(): 0
+            for status in JobStatus
+        }
+
+        for batch in self._iter_job_id_batches():
+
+            with self._client.pipeline(
+                transaction=False
+            ) as pipe:
+
+                for job_id in batch:
+                    pipe.hget(
+                        job_key(job_id),
+                        "status",
+                    )
+
+                statuses = pipe.execute()
+
+            for job_id, raw_status in zip(
+                batch,
+                statuses,
+                strict=True,
+            ):
+
+                if raw_status is None:
+                    raise QueueDataError(
+                        f"Missing status for indexed job {job_id}."
+                    )
+
+                try:
+                    job_status = JobStatus(raw_status)
+
+                except ValueError as error:
+                    raise QueueDataError(
+                        f"Invalid status for job {job_id}."
+                    ) from error
+
+                stats[job_status.value.lower()] += 1
+
+        stats["total"] = sum(stats.values())
+
+        return stats
+
