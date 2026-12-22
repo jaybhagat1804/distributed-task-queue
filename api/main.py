@@ -9,6 +9,8 @@ from common.config import get_settings
 from common.redis_client import create_redis_client
 from common.queue import TaskQueue
 
+from api.routes.jobs import router as jobs_router
+
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -48,6 +50,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.include_router(jobs_router)
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
