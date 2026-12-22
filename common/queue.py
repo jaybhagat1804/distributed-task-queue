@@ -1,5 +1,9 @@
+import json
+
 from collections.abc import Iterator
 from uuid import UUID, uuid4
+
+from pydantic import JsonValue, TypeAdapter
 from redis import Redis
 
 from common.constants import (
@@ -13,6 +17,7 @@ from common.models import Job, utc_now
 
 _SCAN_BATCH_SIZE = 100
 _MAX_CLAIM_RETRIES = 8
+_RESULT_ADAPTER = TypeAdapter(JsonValue)
 
 _ENQUEUE_SCRIPT = """
 local job_type = redis.call("TYPE", KEYS[1]).ok
@@ -179,6 +184,150 @@ redis.call(
 return redis.call("HGETALL", KEYS[3])
 """
 
+_COMPLETE_SCRIPT = """
+-- Validate the job metadata key.
+local job_type = redis.call("TYPE", KEYS[1]).ok
+
+if job_type == "none" then
+    return 0
+end
+
+if job_type ~= "hash" then
+    return redis.error_reply("DTQ: Invalid job metadata type")
+end
+
+-- Read the current execution state.
+local fields = redis.call(
+    "HMGET",
+    KEYS[1],
+    "id",
+    "status",
+    "worker_id",
+    "claim_token",
+    "started_at",
+    "completed_at",
+    "result",
+    "error",
+    "attempts",
+    "max_attempts"
+)
+
+local stored_id = fields[1]
+local status = fields[2]
+local stored_worker = fields[3]
+local stored_token = fields[4]
+
+-- Validate job identity.
+if stored_id ~= ARGV[1] then
+    return redis.error_reply("DTQ: Job ID mismatch")
+end
+
+-- Only a running job can be completed.
+if status ~= "RUNNING" then
+
+    if status == "PENDING"
+        or status == "DONE"
+        or status == "FAILED" then
+        return -1
+    end
+
+    return redis.error_reply("DTQ: Invalid job status")
+end
+
+-- Verify execution ownership.
+if stored_worker ~= ARGV[2]
+    or stored_token ~= ARGV[3] then
+
+    return -1
+end
+
+-- Validate running-state invariants.
+if not fields[5]
+    or fields[5] == ""
+    or fields[6] ~= ""
+    or fields[7] ~= "null"
+    or fields[8] ~= "" then
+
+    return redis.error_reply("DTQ: Invalid running job state")
+end
+
+-- Validate attempt counters.
+local attempts_raw = fields[9]
+local max_attempts_raw = fields[10]
+
+if not attempts_raw or not max_attempts_raw
+    or not string.match(attempts_raw, "^%d+$")
+    or not string.match(max_attempts_raw, "^%d+$") then
+
+    return redis.error_reply("DTQ: Invalid attempt counters")
+end
+
+local attempts = tonumber(attempts_raw)
+local max_attempts = tonumber(max_attempts_raw)
+
+if not attempts or not max_attempts
+    or attempts < 1
+    or max_attempts > 9007199254740991
+    or attempts > max_attempts then
+
+    return redis.error_reply("DTQ: Invalid attempt state")
+end
+
+-- Validate the processing queue and job index.
+local processing_type = redis.call("TYPE", KEYS[2]).ok
+local index_type = redis.call("TYPE", KEYS[3]).ok
+
+if processing_type ~= "list" then
+    return redis.error_reply("DTQ: Invalid processing queue")
+end
+
+if index_type ~= "set" then
+    return redis.error_reply("DTQ: Invalid job index")
+end
+
+if redis.call("SISMEMBER", KEYS[3], ARGV[1]) ~= 1 then
+    return redis.error_reply("DTQ: Job missing from index")
+end
+
+-- The job must occur exactly once in processing.
+local positions = redis.call(
+    "LPOS",
+    KEYS[2],
+    ARGV[1],
+    "COUNT",
+    2
+)
+
+if #positions ~= 1 then
+    return redis.error_reply(
+        "DTQ: Invalid processing queue membership"
+    )
+end
+
+-- Save result and transition to DONE.
+redis.call(
+    "HSET",
+    KEYS[1],
+    "status", "DONE",
+    "result", ARGV[4],
+    "completed_at", ARGV[5],
+    "worker_id", "",
+    "claim_token", "",
+    "error", ""
+)
+
+-- Acknowledge by removing the processing entry.
+redis.call(
+    "LREM",
+    KEYS[2],
+    1,
+    ARGV[1]
+)
+
+-- Return the updated metadata.
+return redis.call("HGETALL", KEYS[1])
+"""
+
 class JobAlreadyExistsError(Exception):
     """Raised when a job ID has already been registered."""
 
@@ -187,6 +336,12 @@ class QueueDataError(Exception):
 
 class ClaimContentionError(Exception):
     """Raised when repeated claim contention exceeds the limit."""
+
+class JobNotFoundError(Exception):
+    """Raised when the requested job does not exist."""
+
+class JobOwnershipError(Exception):
+    """Raised when a job is not running or ownership is invalid."""
 
 
 class TaskQueue:
@@ -201,6 +356,10 @@ class TaskQueue:
 
         self._claim_script = client.register_script(
             _CLAIM_SCRIPT
+        )
+
+        self._complete_script = client.register_script(
+            _COMPLETE_SCRIPT
         )
 
     def enqueue(self, job: Job) -> Job:
@@ -497,4 +656,77 @@ class TaskQueue:
         raise ClaimContentionError(
             "Unable to claim a job due to repeated contention."
         )
+
+    
+    def complete_job(
+        self,
+        job_id: UUID | str,
+        worker_id: UUID | str,
+        claim_token: UUID | str,
+        result: JsonValue,
+    ) -> Job:
+
+        """Atomically acknowledge a successfully executed job."""
+
+        job_id = str(UUID(str(job_id)))
+        worker_id = str(UUID(str(worker_id)))
+        claim_token = str(UUID(str(claim_token)))
+
+        validated_result = _RESULT_ADAPTER.validate_python(
+            result
+        )
+
+        serialized_result = json.dumps(
+            validated_result,
+            allow_nan=False,
+        )
+
+        keys = [
+            job_key(job_id),
+            PROCESSING_QUEUE_KEY,
+            JOBS_INDEX_KEY,
+        ]
+
+        args = [
+            job_id,
+            worker_id,
+            claim_token,
+            serialized_result,
+            utc_now().isoformat(),
+        ]
+
+        response = self._complete_script(
+            keys=keys,
+            args=args,
+        )
+
+        if response == 0:
+            raise JobNotFoundError(
+                f"Job {job_id} does not exist."
+            )
+
+        if response == -1:
+            raise JobOwnershipError(
+                f"Cannot complete job {job_id}: "
+                "invalid status or execution ownership."
+            )
+
+        if not isinstance(response, list) or len(response) % 2 != 0:
+            raise QueueDataError(
+                "Unexpected response from completion script."
+            )
+
+        record = dict(
+            zip(
+                response[::2],
+                response[1::2],
+                strict=True,
+            )
+        )
+
+        return self._decode_job(
+            job_id,
+            record,
+        )
+
 
