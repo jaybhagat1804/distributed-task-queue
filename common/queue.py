@@ -1,16 +1,18 @@
 from collections.abc import Iterator
-from uuid import UUID
+from uuid import UUID, uuid4
 from redis import Redis
 
 from common.constants import (
     PENDING_QUEUE_KEY,
+    PROCESSING_QUEUE_KEY,
     JOBS_INDEX_KEY,
     JobStatus,
     job_key,
 )
-from common.models import Job
+from common.models import Job, utc_now
 
 _SCAN_BATCH_SIZE = 100
+_MAX_CLAIM_RETRIES = 8
 
 _ENQUEUE_SCRIPT = """
 local job_type = redis.call("TYPE", KEYS[1]).ok
@@ -52,12 +54,139 @@ redis.call("RPUSH", KEYS[3], ARGV[1])
 return 1
 """
 
+_CLAIM_SCRIPT = """
+-- Check whether the candidate is still at the queue head.
+local head = redis.call("LINDEX", KEYS[1], 0)
+
+if head ~= ARGV[1] then
+    return 0
+end
+
+-- Validate the destination queue and metadata keys.
+local processing_type = redis.call("TYPE", KEYS[2]).ok
+local job_type = redis.call("TYPE", KEYS[3]).ok
+local index_type = redis.call("TYPE", KEYS[4]).ok
+
+if processing_type ~= "none" and processing_type ~= "list" then
+    return redis.error_reply("DTQ: Invalid processing queue type")
+end
+
+if job_type ~= "hash" then
+    return redis.error_reply("DTQ: Missing or invalid job metadata")
+end
+
+if index_type ~= "set" then
+    return redis.error_reply("DTQ: Invalid job index")
+end
+
+if redis.call("SISMEMBER", KEYS[4], ARGV[1]) ~= 1 then
+    return redis.error_reply("DTQ: Job is missing from index")
+end
+
+-- Fetch the fields required for claim validation.
+local fields = redis.call(
+    "HMGET",
+    KEYS[3],
+    "id",
+    "status",
+    "attempts",
+    "max_attempts",
+    "worker_id",
+    "claim_token",
+    "started_at",
+    "completed_at",
+    "result",
+    "error"
+)
+
+local stored_id = fields[1]
+local status = fields[2]
+local attempts_raw = fields[3]
+local max_attempts_raw = fields[4]
+
+-- Validate the job identity and status.
+if stored_id ~= ARGV[1] then
+    return redis.error_reply("DTQ: Job ID mismatch")
+end
+
+if status ~= "PENDING" then
+    return redis.error_reply("DTQ: Job is not pending")
+end
+
+-- Validate integer attempt counters.
+if not attempts_raw or not max_attempts_raw then
+    return redis.error_reply("DTQ: Missing attempt counters")
+end
+
+if not string.match(attempts_raw, "^%d+$")
+    or not string.match(max_attempts_raw, "^%d+$") then
+
+    return redis.error_reply("DTQ: Invalid attempt counters")
+end
+
+local attempts = tonumber(attempts_raw)
+local max_attempts = tonumber(max_attempts_raw)
+
+if not attempts or not max_attempts
+    or max_attempts > 9007199254740991
+    or max_attempts < 1
+    or attempts >= max_attempts then
+
+    return redis.error_reply("DTQ: Invalid or exhausted attempts")
+end
+
+-- Validate pending-state invariants.
+if fields[5] ~= "" or fields[6] ~= ""
+    or fields[7] ~= "" or fields[8] ~= ""
+    or fields[9] ~= "null" then
+
+    return redis.error_reply("DTQ: Invalid pending job state")
+end
+
+local previous_error = fields[10]
+
+if not previous_error
+    or (attempts == 0 and previous_error ~= "")
+    or (attempts > 0 and previous_error == "") then
+
+    return redis.error_reply("DTQ: Invalid pending error state")
+end
+
+-- Increment the execution attempt.
+redis.call("HINCRBY", KEYS[3], "attempts", 1)
+
+-- Assign ownership and update execution state.
+redis.call(
+    "HSET",
+    KEYS[3],
+    "status", "RUNNING",
+    "worker_id", ARGV[2],
+    "claim_token", ARGV[3],
+    "started_at", ARGV[4],
+    "error", ""
+)
+
+-- Move the claimed job into the processing queue.
+redis.call(
+    "LMOVE",
+    KEYS[1],
+    KEYS[2],
+    "LEFT",
+    "RIGHT"
+)
+
+-- Return the updated job metadata.
+return redis.call("HGETALL", KEYS[3])
+"""
 
 class JobAlreadyExistsError(Exception):
     """Raised when a job ID has already been registered."""
 
 class QueueDataError(Exception):
     """Raised when stored queue data is inconsistent."""
+
+class ClaimContentionError(Exception):
+    """Raised when repeated claim contention exceeds the limit."""
 
 
 class TaskQueue:
@@ -68,6 +197,10 @@ class TaskQueue:
 
         self._enqueue_script = client.register_script(
             _ENQUEUE_SCRIPT
+        )
+
+        self._claim_script = client.register_script(
+            _CLAIM_SCRIPT
         )
 
     def enqueue(self, job: Job) -> Job:
@@ -284,4 +417,84 @@ class TaskQueue:
         stats["total"] = sum(stats.values())
 
         return stats
+    
+    def claim_job(
+        self,
+        worker_id: UUID | str,
+    ) -> Job | None:
+
+        """Atomically claim the oldest available pending job."""
+
+        worker_id = str(UUID(str(worker_id)))
+
+        for _ in range(_MAX_CLAIM_RETRIES):
+
+            candidate = self._client.lindex(
+                PENDING_QUEUE_KEY,
+                0,
+            )
+
+            if candidate is None:
+                return None
+
+            try:
+                canonical_id = str(UUID(candidate))
+
+            except ValueError as error:
+                raise QueueDataError(
+                    f"Invalid job ID in pending queue: {candidate}"
+                ) from error
+
+            if candidate != canonical_id:
+                raise QueueDataError(
+                    f"Non-canonical pending job ID: {candidate}"
+                )
+
+            claim_token = str(uuid4())
+
+            keys = [
+                PENDING_QUEUE_KEY,
+                PROCESSING_QUEUE_KEY,
+                job_key(candidate),
+                JOBS_INDEX_KEY,
+            ]
+
+            args = [
+                candidate,
+                worker_id,
+                claim_token,
+                utc_now().isoformat(),
+            ]
+
+            result = self._claim_script(
+                keys=keys,
+                args=args,
+            )
+
+            # Another worker claimed this candidate first.
+            if result == 0:
+                continue
+
+            # HGETALL inside Lua returns field-value pairs.
+            if not isinstance(result, list) or len(result) % 2 != 0:
+                raise QueueDataError(
+                    "Unexpected response from claim script."
+                )
+
+            record = dict(
+                zip(
+                    result[::2],
+                    result[1::2],
+                    strict=True,
+                )
+            )
+
+            return self._decode_job(
+                candidate,
+                record,
+            )
+
+        raise ClaimContentionError(
+            "Unable to claim a job due to repeated contention."
+        )
 
