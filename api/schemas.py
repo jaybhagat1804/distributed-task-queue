@@ -1,0 +1,85 @@
+import json
+from datetime import datetime
+from uuid import UUID
+
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    NonNegativeInt,
+    PositiveInt,
+    field_validator,
+)
+
+from common.constants import JobStatus
+
+class JobCreateRequest(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+
+    type: str = Field(
+        min_length=1,
+        max_length=64,
+        pattern=r"^[a-z][a-z0-9_]*$",
+        description="Type of task to execute.",
+    )
+
+    data: JsonValue = Field(
+        description="JSON-compatible input data for the task.",
+    )
+
+    @field_validator("data")
+    @classmethod
+    def validate_json_data(cls, value: JsonValue) -> JsonValue:
+
+        json.dumps(value, allow_nan=False)
+
+        return value
+
+class JobResponse(BaseModel):
+
+    model_config = ConfigDict(
+        from_attributes=True,
+        frozen=True,
+    )
+
+    id: UUID
+
+    type: str
+
+    data: JsonValue
+
+    status: JobStatus
+
+    attempts: NonNegativeInt
+
+    max_attempts: PositiveInt
+
+    result: JsonValue
+
+    created_at: datetime
+
+    started_at: datetime | None
+
+    completed_at: datetime | None
+
+class QueueStatsResponse(BaseModel):
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+    )
+
+    pending: NonNegativeInt
+
+    running: NonNegativeInt
+
+    done: NonNegativeInt
+
+    failed: NonNegativeInt
+
+    total: NonNegativeInt
