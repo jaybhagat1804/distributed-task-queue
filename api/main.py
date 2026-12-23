@@ -12,6 +12,8 @@ from common.queue import TaskQueue
 from api.routes.jobs import router as jobs_router
 from api.routes.stats import router as stats_router
 
+from api.exceptions import register_exception_handlers
+
 logger = logging.getLogger("uvicorn.error")
 
 
@@ -49,6 +51,8 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+register_exception_handlers(app)
 
 app.include_router(jobs_router)
 app.include_router(stats_router)
