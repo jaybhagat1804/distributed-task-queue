@@ -10,7 +10,7 @@ from common.redis_client import create_redis_client
 from common.queue import TaskQueue
 
 from api.routes.jobs import router as jobs_router
-
+from api.routes.stats import router as stats_router
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -51,6 +51,7 @@ app = FastAPI(
 )
 
 app.include_router(jobs_router)
+app.include_router(stats_router)
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:
