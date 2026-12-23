@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     # Job execution configuration
     max_attempts: PositiveInt = 3
 
+    worker_poll_interval_seconds: float = Field(
+        default=0.5,
+        gt=0,
+        le=60,
+        allow_inf_nan=False,
+    )
+
     model_config = SettingsConfigDict(
         env_file=PROJECT_ROOT / ".env",
         env_file_encoding="utf-8",
