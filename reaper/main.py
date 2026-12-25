@@ -6,6 +6,7 @@ from common.redis_client import create_redis_client
 from common.worker_registry import WorkerRegistry
 
 from reaper.reaper import Reaper
+from common.recovery import JobRecovery
 
 logger = logging.getLogger(__name__)
 
@@ -36,10 +37,17 @@ def main() -> int:
         try:
 
             worker_registry = WorkerRegistry(
+            client=redis_client,
+            ttl_seconds=(
+                settings.heartbeat_ttl_seconds
+            ),
+        )
+
+            # NEW: Initialize job recovery service.
+
+            recovery = JobRecovery(
                 client=redis_client,
-                ttl_seconds=(
-                    settings.heartbeat_ttl_seconds
-                ),
+                worker_registry=worker_registry,
             )
 
             reaper = Reaper(
@@ -47,6 +55,7 @@ def main() -> int:
                 interval_seconds=(
                     settings.reaper_interval_seconds
                 ),
+                recovery=recovery,
             )
 
             def handle_shutdown(signum, frame):

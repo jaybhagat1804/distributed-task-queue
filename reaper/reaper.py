@@ -4,6 +4,7 @@ import time
 from uuid import UUID
 
 from common.worker_registry import WorkerRegistry
+from common.recovery import JobRecovery
 
 logger = logging.getLogger(__name__)
 
@@ -13,9 +14,11 @@ class Reaper:
         self,
         worker_registry: WorkerRegistry,
         interval_seconds: int,
+        recovery: JobRecovery | None = None,
     ) -> None:
 
         if interval_seconds <= 0:
+
             raise ValueError(
                 "Reaper interval must be positive."
             )
@@ -23,6 +26,8 @@ class Reaper:
         self.worker_registry = worker_registry
 
         self.interval_seconds = interval_seconds
+
+        self.recovery = recovery
 
         self._stop_requested = False
 
@@ -50,6 +55,7 @@ class Reaper:
             if self.worker_registry.is_registered_and_dead(
                 worker_id
             ):
+
                 dead_workers.add(worker_id)
 
         newly_dead_workers = (
@@ -64,6 +70,29 @@ class Reaper:
             )
 
         self._known_dead_workers = dead_workers
+
+        # NEW: Recover jobs belonging to expired workers.
+
+        if self.recovery is not None:
+
+            for worker_id in sorted(dead_workers):
+
+                recovery_result = (
+                    self.recovery.recover_worker(
+                        worker_id
+                    )
+                )
+
+                logger.info(
+                    "Recovery completed for worker %s | "
+                    "Requeued: %s | "
+                    "Failed: %s | "
+                    "Registration removed: %s",
+                    worker_id,
+                    recovery_result.requeued,
+                    recovery_result.failed,
+                    recovery_result.registration_removed,
+                )
 
         logger.debug(
             "Reaper scan completed. "
