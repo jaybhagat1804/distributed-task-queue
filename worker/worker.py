@@ -1,3 +1,10 @@
+from common.worker_registry import (
+    WorkerRegistry,
+    WorkerLeaseLostError,
+)
+
+from worker.heartbeat import HeartbeatManager
+
 import logging
 import time
 from uuid import uuid4
@@ -27,17 +34,28 @@ class Worker:
         queue: TaskQueue,
         registry: TaskRegistry,
         settings: Settings,
+        worker_registry: WorkerRegistry | None = None,
     ) -> None:
-
         self.worker_id = uuid4()
 
         self.queue = queue
-
         self.registry = registry
-
         self.settings = settings
 
+        self.worker_registry = worker_registry
+
         self._stop_requested = False
+
+        self.heartbeat: HeartbeatManager | None = None
+
+        if self.worker_registry is not None:
+            self.heartbeat = HeartbeatManager(
+                registry=self.worker_registry,
+                worker_id=self.worker_id,
+                interval_seconds=(
+                    settings.heartbeat_interval_seconds
+                ),
+            )
 
 
     @property
@@ -50,22 +68,31 @@ class Worker:
 
         self._stop_requested = True
 
+    def _ensure_lease(self) -> None:
+        if (
+            self.heartbeat is not None
+            and self.heartbeat.lease_lost
+        ):
+            raise WorkerLeaseLostError(
+                f"Worker {self.worker_id} lost its heartbeat lease."
+            )
+
 
     # --------------------------------------------------
     # Execute a Claimed Job
     # --------------------------------------------------
 
     def _execute_job(self, job: Job) -> None:
-
         if (
             job.status != JobStatus.RUNNING
             or job.worker_id != self.worker_id
             or job.claim_token is None
         ):
-
             raise QueueDataError(
-                f"Invalid claimed job: {job.id}"
+                "Worker received a job without valid ownership."
             )
+
+        self._ensure_lease()
 
         logger.info(
             "Worker %s executing job %s | type=%s | attempt=%s/%s",
@@ -77,20 +104,15 @@ class Worker:
         )
 
         try:
-
-            # Execute the registered task handler
             result = self.registry.execute(
                 job.type,
                 job.data,
             )
 
         except TaskError as exc:
-
-            error_message = str(exc).strip()
-
-            if not error_message:
-
-                error_message = "Task execution failed."
+            error_message = (
+                str(exc).strip() or "Task execution failed."
+            )
 
             logger.warning(
                 "Job %s execution failed: %s",
@@ -98,7 +120,8 @@ class Worker:
                 error_message,
             )
 
-            # Retry or permanently fail the job
+            self._ensure_lease()
+
             updated_job = self.queue.fail_job(
                 job_id=job.id,
                 worker_id=self.worker_id,
@@ -107,7 +130,6 @@ class Worker:
             )
 
             if updated_job.status == JobStatus.PENDING:
-
                 logger.info(
                     "Job %s returned to pending queue. "
                     "Attempts used: %s/%s.",
@@ -117,7 +139,6 @@ class Worker:
                 )
 
             elif updated_job.status == JobStatus.FAILED:
-
                 logger.error(
                     "Job %s permanently failed after %s attempts.",
                     job.id,
@@ -126,7 +147,8 @@ class Worker:
 
             return
 
-        # Mark the job as completed
+        self._ensure_lease()
+
         self.queue.complete_job(
             job_id=job.id,
             worker_id=self.worker_id,
@@ -148,26 +170,24 @@ class Worker:
     def run_once(self) -> bool:
 
         if self.stop_requested:
-
             return False
 
-        try:
+        self._ensure_lease()
 
+        try:
             job = self.queue.claim_job(
                 self.worker_id
             )
 
         except ClaimContentionError:
-
             logger.debug(
-                "Worker %s encountered queue contention.",
+                "Worker %s encountered claim contention.",
                 self.worker_id,
             )
 
             return False
 
         if job is None:
-
             return False
 
         self._execute_job(job)
@@ -180,7 +200,6 @@ class Worker:
     # --------------------------------------------------
 
     def run(self) -> None:
-
         logger.info(
             "Worker %s started.",
             self.worker_id,
@@ -196,13 +215,26 @@ class Worker:
             self.settings.worker_poll_interval_seconds,
         )
 
-        logger.info(
-            "Worker ready to process jobs."
-        )
-
         try:
+            if self.worker_registry is not None:
+                self.worker_registry.register(
+                    self.worker_id
+                )
+
+                logger.info(
+                    "Worker %s registered successfully.",
+                    self.worker_id,
+                )
+
+            if self.heartbeat is not None:
+                self.heartbeat.start()
+
+            logger.info(
+                "Worker ready to process jobs."
+            )
 
             while not self.stop_requested:
+                self._ensure_lease()
 
                 job_processed = self.run_once()
 
@@ -210,14 +242,33 @@ class Worker:
                     not job_processed
                     and not self.stop_requested
                 ):
-
                     time.sleep(
                         self.settings.worker_poll_interval_seconds
                     )
 
         finally:
+            if self.heartbeat is not None:
+                self.heartbeat.stop()
 
             logger.info(
                 "Worker %s stopped.",
+                self.worker_id,
+            )
+
+        self._ensure_lease()
+
+        if self.worker_registry is not None:
+            unregistered = self.worker_registry.unregister(
+                self.worker_id
+            )
+
+            if not unregistered:
+                raise WorkerLeaseLostError(
+                    f"Worker {self.worker_id} could not "
+                    "be deregistered with a valid lease."
+                )
+
+            logger.info(
+                "Worker %s deregistered successfully.",
                 self.worker_id,
             )
