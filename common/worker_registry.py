@@ -320,6 +320,42 @@ class WorkerRegistry:
 
         return True
 
+    def is_registered_and_dead(
+        self,
+        worker_id: UUID | str,
+    ) -> bool:
+
+        worker_id_str = str(UUID(str(worker_id)))
+
+        with self._client.pipeline(
+            transaction=True
+        ) as pipeline:
+
+            pipeline.sismember(
+                REGISTERED_WORKERS_KEY,
+                worker_id_str,
+            )
+
+            pipeline.get(
+                worker_heartbeat_key(worker_id_str)
+            )
+
+            registered, heartbeat = pipeline.execute()
+
+        if not registered:
+            return False
+
+        if heartbeat is None:
+            return True
+
+        if heartbeat != worker_id_str:
+            raise WorkerRegistryDataError(
+                f"Invalid heartbeat value for worker "
+                f"{worker_id_str}."
+            )
+
+        return False
+
 
     # --------------------------------------------------
     # Get Heartbeat TTL
