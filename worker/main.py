@@ -8,6 +8,8 @@ from common.redis_client import create_redis_client
 from worker.tasks import build_task_registry
 from worker.worker import Worker
 
+from common.worker_registry import WorkerRegistry
+
 
 logger = logging.getLogger(__name__)
 
@@ -42,14 +44,18 @@ def main() -> int:
             # Initialize task queue
             queue = TaskQueue(redis_client)
 
-            # Initialize task registry
             registry = build_task_registry()
 
-            # Create worker instance
+            worker_registry = WorkerRegistry(
+                client=redis_client,
+                ttl_seconds=settings.heartbeat_ttl_seconds,
+            )
+
             worker = Worker(
                 queue=queue,
                 registry=registry,
                 settings=settings,
+                worker_registry=worker_registry,
             )
 
             # Signal handler

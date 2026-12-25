@@ -14,6 +14,16 @@ from common.constants import (
     job_key,
 )
 from common.models import Job, utc_now
+from uuid import UUID
+
+from redis.exceptions import ResponseError
+
+from common.constants import (
+    REGISTERED_WORKERS_KEY,
+    worker_heartbeat_key,
+)
+
+from common.worker_registry import WorkerLeaseLostError
 
 _SCAN_BATCH_SIZE = 100
 _MAX_CLAIM_RETRIES = 8
@@ -57,6 +67,30 @@ redis.call("SADD", KEYS[2], ARGV[1])
 redis.call("RPUSH", KEYS[3], ARGV[1])
 
 return 1
+"""
+
+_WORKER_LEASE_GUARD = """
+local lease_registry_key = KEYS[#KEYS - 1]
+local lease_heartbeat_key = KEYS[#KEYS]
+local lease_worker_id = ARGV[#ARGV]
+
+if redis.call(
+    'SISMEMBER',
+    lease_registry_key,
+    lease_worker_id
+) ~= 1 then
+    return redis.error_reply('DTQ_WORKER_LEASE_LOST')
+end
+
+local lease_value = redis.call(
+    'GET',
+    lease_heartbeat_key
+)
+
+if lease_value ~= lease_worker_id then
+    return redis.error_reply('DTQ_WORKER_LEASE_LOST')
+end
+
 """
 
 _CLAIM_SCRIPT = """
@@ -544,16 +578,28 @@ class TaskQueue:
             _ENQUEUE_SCRIPT
         )
 
+        # self._claim_script = client.register_script(
+        #     _CLAIM_SCRIPT
+        # )
+
+        # self._complete_script = client.register_script(
+        #     _COMPLETE_SCRIPT
+        # )
+
+        # self._fail_script = client.register_script(
+        #     _FAIL_SCRIPT
+        # )
+
         self._claim_script = client.register_script(
-            _CLAIM_SCRIPT
+            _WORKER_LEASE_GUARD + _CLAIM_SCRIPT
         )
 
         self._complete_script = client.register_script(
-            _COMPLETE_SCRIPT
+            _WORKER_LEASE_GUARD + _COMPLETE_SCRIPT
         )
 
         self._fail_script = client.register_script(
-            _FAIL_SCRIPT
+            _WORKER_LEASE_GUARD + _FAIL_SCRIPT
         )
 
     def enqueue(self, job: Job) -> Job:
@@ -819,7 +865,9 @@ class TaskQueue:
                 utc_now().isoformat(),
             ]
 
-            result = self._claim_script(
+            result = _call_with_worker_lease(
+                self._claim_script,
+                worker_id=worker_id,
                 keys=keys,
                 args=args,
             )
@@ -889,7 +937,9 @@ class TaskQueue:
             utc_now().isoformat(),
         ]
 
-        response = self._complete_script(
+        response = _call_with_worker_lease(
+            self._complete_script,
+            worker_id=worker_id,
             keys=keys,
             args=args,
         )
@@ -964,7 +1014,9 @@ class TaskQueue:
             utc_now().isoformat(),
         ]
 
-        response = self._fail_script(
+        response = _call_with_worker_lease(
+            self._fail_script,
+            worker_id=worker_id,
             keys=keys,
             args=args,
         )
@@ -997,3 +1049,36 @@ class TaskQueue:
             job_id,
             record,
         )
+
+def _call_with_worker_lease(
+    script,
+    *,
+    keys,
+    args,
+    worker_id,
+    **kwargs,
+):
+    worker_id_str = str(UUID(str(worker_id)))
+
+    try:
+        return script(
+            keys=[
+                *keys,
+                REGISTERED_WORKERS_KEY,
+                worker_heartbeat_key(worker_id_str),
+            ],
+            args=[
+                *args,
+                worker_id_str,
+            ],
+            **kwargs,
+        )
+
+    except ResponseError as exc:
+        if "DTQ_WORKER_LEASE_LOST" in str(exc):
+            raise WorkerLeaseLostError(
+                f"Worker {worker_id_str} "
+                "does not own a valid heartbeat lease."
+            ) from exc
+
+        raise

@@ -16,6 +16,8 @@ class WorkerRegistryError(Exception):
 
     pass
 
+class WorkerLeaseLostError(WorkerRegistryError):
+    """Raised when a worker no longer owns a valid heartbeat."""
 
 class WorkerAlreadyRegisteredError(WorkerRegistryError):
 

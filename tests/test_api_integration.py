@@ -11,6 +11,8 @@ from redis.exceptions import (
 
 from api.main import app
 
+from common.worker_registry import WorkerRegistry
+
 from common.queue import (
     JobAlreadyExistsError,
     QueueDataError,
@@ -607,6 +609,14 @@ def test_all_job_states_and_statistics(client):
     queue = app.state.queue
 
     worker_id = uuid4()
+
+    # Register the simulated worker before claiming jobs.
+    worker_registry = WorkerRegistry(
+        client=app.state.redis,
+        ttl_seconds=60,
+    )
+
+    worker_registry.register(worker_id)
 
     # Create and complete a job
     done_job = submit_job(client)
