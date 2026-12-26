@@ -17,6 +17,8 @@ PROCESSING_QUEUE_KEY: Final[str] = (
     f"{KEY_PREFIX}:queue:processing"
 )
 
+DELAYED_QUEUE_KEY: Final[str] = f"{KEY_PREFIX}:queue:delayed"
+
 JOBS_INDEX_KEY: Final[str] = (
     f"{KEY_PREFIX}:jobs:index"
 )
