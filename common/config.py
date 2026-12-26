@@ -40,6 +40,22 @@ class Settings(BaseSettings):
     # Job execution configuration
     max_attempts: PositiveInt = 3
 
+    retry_base_delay_seconds: PositiveInt = Field(
+        default=2,
+        le=86400,
+    )
+
+    retry_backoff_multiplier: int = Field(
+        default=2,
+        ge=2,
+        le=10,
+    )
+
+    retry_max_delay_seconds: PositiveInt = Field(
+        default=60,
+        le=86400,
+    )
+
     worker_poll_interval_seconds: float = Field(
         default=0.5,
         gt=0,
@@ -65,6 +81,15 @@ class Settings(BaseSettings):
             raise ValueError(
                 "Heartbeat TTL must be at least twice "
                 "the heartbeat interval."
+            )
+        if (
+            self.retry_max_delay_seconds
+            < self.retry_base_delay_seconds
+        ):
+
+            raise ValueError(
+                "Retry maximum delay must be greater than "
+                "or equal to the retry base delay."
             )
 
         return self
