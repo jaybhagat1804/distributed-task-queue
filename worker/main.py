@@ -9,7 +9,9 @@ from worker.tasks import build_task_registry
 from worker.worker import Worker
 
 from common.worker_registry import WorkerRegistry
+from common.retry_policy import RetryPolicy
 
+from common.delayed_queue import DelayedRetryQueue
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +44,19 @@ def main() -> int:
         try:
 
             # Initialize task queue
-            queue = TaskQueue(redis_client)
+            retry_policy = RetryPolicy.from_settings(
+                settings
+            )
+
+            delayed_queue = DelayedRetryQueue(
+                client=redis_client,
+                retry_policy=retry_policy,
+            )
+
+            queue = TaskQueue(
+                redis_client,
+                delayed_queue=delayed_queue,
+            )
 
             registry = build_task_registry()
 

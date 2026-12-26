@@ -19,6 +19,9 @@ from common.constants import (
 )
 
 from common.queue import TaskQueue
+pytestmark = pytest.mark.usefixtures(
+    "scheduler_process"
+)
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -373,11 +376,20 @@ def test_worker_crash_and_recovery(
 
     assert recovered_job.error is not None
 
-    assert redis_db.lrange(
-        PENDING_QUEUE_KEY,
-        0,
-        -1,
-    ) == [str(job_id)]
+    wait_until(
+        predicate=lambda: (
+            redis_db.lrange(
+                PENDING_QUEUE_KEY,
+                0,
+                -1,
+            ) == [str(job_id)]
+        ),
+        description=(
+            "Recovered job promotion "
+            "to the pending queue"
+        ),
+        running=(reaper,),
+    )
 
     assert redis_db.llen(
         PROCESSING_QUEUE_KEY
@@ -525,6 +537,35 @@ def test_multiple_worker_crashes(
         attempts=1,
         running=(reaper,),
     )
+
+    # --------------------------------------------------
+    # NEW: Phase 5.3 Change
+    # Wait for the scheduler to promote both delayed jobs.
+    # --------------------------------------------------
+
+    wait_until(
+        predicate=lambda: (
+            set(
+                redis_db.lrange(
+                    PENDING_QUEUE_KEY,
+                    0,
+                    -1,
+                )
+            ) == {
+                str(job_a_id),
+                str(job_b_id),
+            }
+        ),
+        description=(
+            "Both recovered jobs promoted "
+            "to the pending queue"
+        ),
+        running=(reaper,),
+    )
+
+    # --------------------------------------------------
+    # Existing implementation continues.
+    # --------------------------------------------------
 
     pending_jobs = redis_db.lrange(
         PENDING_QUEUE_KEY,

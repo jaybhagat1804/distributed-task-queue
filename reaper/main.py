@@ -8,6 +8,10 @@ from common.worker_registry import WorkerRegistry
 from reaper.reaper import Reaper
 from common.recovery import JobRecovery
 
+from common.retry_policy import RetryPolicy
+
+from common.delayed_queue import DelayedRetryQueue
+
 logger = logging.getLogger(__name__)
 
 def main() -> int:
@@ -45,9 +49,19 @@ def main() -> int:
 
             # NEW: Initialize job recovery service.
 
+            retry_policy = RetryPolicy.from_settings(
+                settings
+            )
+
+            delayed_queue = DelayedRetryQueue(
+                client=redis_client,
+                retry_policy=retry_policy,
+            )
+
             recovery = JobRecovery(
                 client=redis_client,
                 worker_registry=worker_registry,
+                delayed_queue=delayed_queue,
             )
 
             reaper = Reaper(

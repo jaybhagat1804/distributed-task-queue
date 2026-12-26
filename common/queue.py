@@ -1,3 +1,4 @@
+from typing import TYPE_CHECKING
 import json
 
 from collections.abc import Iterator
@@ -24,6 +25,8 @@ from common.constants import (
 )
 
 from common.worker_registry import WorkerLeaseLostError
+if TYPE_CHECKING:
+    from common.delayed_queue import DelayedRetryQueue
 
 _SCAN_BATCH_SIZE = 100
 _MAX_CLAIM_RETRIES = 8
@@ -570,25 +573,21 @@ class JobOwnershipError(Exception):
 
 class TaskQueue:
 
-    def __init__(self, client: Redis):
+    def __init__(
+        self,
+        client: Redis,
+        *,
+        delayed_queue: "DelayedRetryQueue | None" = None,
+    ) -> None:
 
         self._client = client
+
+        # NEW: Store the delayed retry queue.
+        self._delayed_queue = delayed_queue
 
         self._enqueue_script = client.register_script(
             _ENQUEUE_SCRIPT
         )
-
-        # self._claim_script = client.register_script(
-        #     _CLAIM_SCRIPT
-        # )
-
-        # self._complete_script = client.register_script(
-        #     _COMPLETE_SCRIPT
-        # )
-
-        # self._fail_script = client.register_script(
-        #     _FAIL_SCRIPT
-        # )
 
         self._claim_script = client.register_script(
             _WORKER_LEASE_GUARD + _CLAIM_SCRIPT
@@ -997,6 +996,23 @@ class TaskQueue:
         if not error:
             raise ValueError(
                 "Failure reason cannot be empty."
+            )
+
+        if self._delayed_queue is not None:
+            record = self._delayed_queue.transition_failure(
+                job_id = job_id,
+                worker_id = worker_id,
+                claim_token = claim_token,
+                error = error,
+            )
+
+            if record is None:
+                raise QueueDataError(
+                    "Unexpected skipped live failure transition."
+                )
+            return self._decode_job(
+                job_id,
+                record,
             )
 
         keys = [

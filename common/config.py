@@ -56,6 +56,19 @@ class Settings(BaseSettings):
         le=86400,
     )
 
+    scheduler_interval_seconds: float = Field(
+        default=0.5,
+        gt=0,
+        le=60,
+        allow_inf_nan=False,
+    )
+
+    scheduler_batch_size: int = Field(
+        default=100,
+        ge=1,
+        le=1000,
+    )
+
     worker_poll_interval_seconds: float = Field(
         default=0.5,
         gt=0,

@@ -22,6 +22,7 @@ from common.queue import (
 )
 
 from common.worker_registry import WorkerRegistry
+from common.delayed_queue import DelayedRetryQueue
 
 
 _RECOVERY_ERROR = (
@@ -296,11 +297,14 @@ class JobRecovery:
         self,
         client: Redis,
         worker_registry: WorkerRegistry,
+        delayed_queue: DelayedRetryQueue | None = None,
     ) -> None:
 
         self._client = client
 
         self._worker_registry = worker_registry
+
+        self._delayed_queue = delayed_queue
 
         self._queue = TaskQueue(client)
 
@@ -374,6 +378,37 @@ class JobRecovery:
                     f"Running job {job_id} has "
                     "no claim token."
                 )
+
+            if self._delayed_queue is not None:
+
+                record = self._delayed_queue.transition_failure(
+                    job_id=job.id,
+                    worker_id=worker_id,
+                    claim_token=job.claim_token,
+                    error=_RECOVERY_ERROR,
+                    expired_worker=True,
+                )
+
+                if record is None:
+
+                    continue
+
+                if record["status"] == JobStatus.PENDING:
+
+                    requeued += 1
+
+                elif record["status"] == JobStatus.FAILED:
+
+                    failed += 1
+
+                else:
+
+                    raise QueueDataError(
+                        "Unexpected job status after "
+                        "delayed recovery."
+                    )
+
+                continue
 
             keys = [
                 job_key(job.id),

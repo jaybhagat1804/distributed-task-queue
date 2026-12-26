@@ -131,7 +131,7 @@ class Worker:
 
             if updated_job.status == JobStatus.PENDING:
                 logger.info(
-                    "Job %s returned to pending queue. "
+                    "Job %s awaiting retry. "
                     "Attempts used: %s/%s.",
                     job.id,
                     updated_job.attempts,

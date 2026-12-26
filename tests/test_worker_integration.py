@@ -18,6 +18,9 @@ from common.constants import (
     JOBS_INDEX_KEY,
 )
 
+pytestmark = pytest.mark.usefixtures(
+    "scheduler_process"
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 

@@ -2,6 +2,11 @@ import shutil
 import socket
 import subprocess
 import time
+import os
+import sys
+
+from pathlib import Path
+import pytest
 
 import pytest
 from fastapi.testclient import TestClient
@@ -181,3 +186,109 @@ def redis_db(redis_url):
     finally:
 
         redis_client.close()
+
+@pytest.fixture
+def scheduler_process(
+    redis_url,
+    tmp_path,
+    monkeypatch,
+):
+
+    project_root = (
+        Path(__file__).resolve().parents[1]
+    )
+
+    # Override retry timings only for these tests.
+
+    monkeypatch.setenv(
+        "DTQ_RETRY_BASE_DELAY_SECONDS",
+        "1",
+    )
+
+    monkeypatch.setenv(
+        "DTQ_RETRY_BACKOFF_MULTIPLIER",
+        "2",
+    )
+
+    monkeypatch.setenv(
+        "DTQ_RETRY_MAX_DELAY_SECONDS",
+        "60",
+    )
+
+    env = os.environ.copy()
+
+    env.update({
+        "DTQ_REDIS_URL": redis_url,
+        "DTQ_SCHEDULER_INTERVAL_SECONDS": "0.1",
+        "DTQ_SCHEDULER_BATCH_SIZE": "100",
+        "PYTHONUNBUFFERED": "1",
+    })
+
+    log_path = tmp_path / "scheduler.log"
+
+    with log_path.open(
+        "w",
+        encoding="utf-8",
+    ) as log_file:
+
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "scheduler.main",
+            ],
+            cwd=project_root,
+            env=env,
+            stdout=log_file,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+    try:
+
+        deadline = time.monotonic() + 15
+
+        while True:
+
+            logs = log_path.read_text(
+                encoding="utf-8",
+                errors="replace",
+            )
+
+            if process.poll() is not None:
+
+                pytest.fail(
+                    "Scheduler exited unexpectedly.\n"
+                    + logs
+                )
+
+            if "Scheduler service started." in logs:
+
+                break
+
+            if time.monotonic() >= deadline:
+
+                pytest.fail(
+                    "Scheduler startup timed out.\n"
+                    + logs
+                )
+
+            time.sleep(0.05)
+
+        yield process
+
+    finally:
+
+        if process.poll() is None:
+
+            process.terminate()
+
+            try:
+
+                process.wait(timeout=5)
+
+            except subprocess.TimeoutExpired:
+
+                process.kill()
+
+                process.wait(timeout=5)

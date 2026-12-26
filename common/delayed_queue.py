@@ -327,6 +327,169 @@ return redis.call(
 )
 """
 
+_PROMOTE_JOB_SCRIPT = """
+local job_key = KEYS[1]
+local delayed_queue = KEYS[2]
+local pending_queue = KEYS[3]
+local processing_queue = KEYS[4]
+local jobs_index = KEYS[5]
+
+local job_id = ARGV[1]
+
+-- Validate Redis key types.
+
+local function valid_type(key, expected)
+
+    local actual = redis.call('TYPE', key).ok
+
+    return actual == expected or actual == 'none'
+end
+
+if not valid_type(job_key, 'hash')
+    or not valid_type(delayed_queue, 'zset')
+    or not valid_type(pending_queue, 'list')
+    or not valid_type(processing_queue, 'list')
+    or not valid_type(jobs_index, 'set') then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Invalid Redis key type'
+    )
+end
+
+-- Verify delayed queue membership.
+
+local retry_score = redis.call(
+    'ZSCORE',
+    delayed_queue,
+    job_id
+)
+
+if not retry_score then
+    return 0
+end
+
+-- Validate the scheduled timestamp.
+
+local retry_at_ms = tonumber(retry_score)
+
+if not retry_at_ms
+    or retry_at_ms < 0
+    or retry_at_ms == math.huge
+    or retry_at_ms ~= math.floor(retry_at_ms) then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Invalid retry timestamp'
+    )
+end
+
+-- Obtain current Redis server time.
+
+local server_time = redis.call('TIME')
+
+local now_ms =
+    tonumber(server_time[1]) * 1000
+    + math.floor(
+        tonumber(server_time[2]) / 1000
+    )
+
+-- Job is not yet eligible for promotion.
+
+if retry_at_ms > now_ms then
+    return 0
+end
+
+-- Verify that the job exists and is indexed.
+
+if redis.call('EXISTS', job_key) == 0
+    or redis.call(
+        'SISMEMBER',
+        jobs_index,
+        job_id
+    ) ~= 1 then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Missing job record'
+    )
+end
+
+-- Verify the current job state.
+
+local status = redis.call(
+    'HGET',
+    job_key,
+    'status'
+)
+
+local worker_id = redis.call(
+    'HGET',
+    job_key,
+    'worker_id'
+)
+
+local claim_token = redis.call(
+    'HGET',
+    job_key,
+    'claim_token'
+)
+
+if status ~= 'PENDING'
+    or worker_id ~= ''
+    or claim_token ~= '' then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Invalid job state'
+    )
+end
+
+-- Validate attempt counters.
+
+local attempts = tonumber(
+    redis.call('HGET', job_key, 'attempts')
+)
+
+local max_attempts = tonumber(
+    redis.call('HGET', job_key, 'max_attempts')
+)
+
+if not attempts
+    or not max_attempts
+    or attempts < 1
+    or attempts >= max_attempts
+    or attempts ~= math.floor(attempts)
+    or max_attempts ~= math.floor(max_attempts) then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Invalid attempts'
+    )
+end
+
+-- Prevent duplicate queue entries.
+
+if redis.call('LPOS', pending_queue, job_id)
+    or redis.call('LPOS', processing_queue, job_id) then
+
+    return redis.error_reply(
+        'DTQ_PROMOTION_DATA_ERROR Duplicate queue entry'
+    )
+end
+
+-- Atomically transfer the job to the pending queue.
+
+redis.call(
+    'ZREM',
+    delayed_queue,
+    job_id
+)
+
+redis.call(
+    'RPUSH',
+    pending_queue,
+    job_id
+)
+
+return 1
+"""
+
 class DelayedRetryQueue:
 
     def __init__(
@@ -342,6 +505,12 @@ class DelayedRetryQueue:
         self._failure_script = (
             client.register_script(
                 _DELAYED_FAILURE_SCRIPT
+            )
+        )
+
+        self._promotion_script = (
+            client.register_script(
+                _PROMOTE_JOB_SCRIPT
             )
         )
 
@@ -513,3 +682,51 @@ class DelayedRetryQueue:
             UUID(job_id)
             for job_id in job_ids
         ]
+
+    def promote_due_job(
+        self,
+        job_id: UUID | str,
+    ) -> bool:
+
+        job_id = str(UUID(str(job_id)))
+
+        keys = [
+            job_key(job_id),
+            DELAYED_QUEUE_KEY,
+            PENDING_QUEUE_KEY,
+            PROCESSING_QUEUE_KEY,
+            JOBS_INDEX_KEY,
+        ]
+
+        args = [
+            job_id,
+        ]
+
+        try:
+
+            response = self._promotion_script(
+                keys=keys,
+                args=args,
+            )
+
+        except ResponseError as exc:
+
+            if "DTQ_PROMOTION_DATA_ERROR" in str(exc):
+
+                raise QueueDataError(
+                    str(exc)
+                ) from exc
+
+            raise
+
+        if response == 0:
+
+            return False
+
+        if response == 1:
+
+            return True
+
+        raise QueueDataError(
+            "Unexpected response from promotion script."
+        )
