@@ -9,6 +9,7 @@ from common.constants import (
     PENDING_QUEUE_KEY,
     PROCESSING_QUEUE_KEY,
     REGISTERED_WORKERS_KEY,
+    DEAD_LETTER_QUEUE_KEY,
     job_key,
     worker_heartbeat_key,
 )
@@ -34,6 +35,7 @@ local delayed_queue = KEYS[4]
 local jobs_index = KEYS[5]
 local registered_workers = KEYS[6]
 local heartbeat_key = KEYS[7]
+local dead_letter_queue = KEYS[8]
 
 local job_id = ARGV[1]
 local worker_id = ARGV[2]
@@ -45,6 +47,7 @@ local recovery_mode = ARGV[6]
 local base_delay = tonumber(ARGV[7])
 local multiplier = tonumber(ARGV[8])
 local max_delay = tonumber(ARGV[9])
+local retry_mode = ARGV[10]
 
 -- Validate Redis key types before mutation.
 
@@ -60,7 +63,8 @@ if not valid_type(job_key, 'hash')
     or not valid_type(delayed_queue, 'zset')
     or not valid_type(jobs_index, 'set')
     or not valid_type(registered_workers, 'set')
-    or not valid_type(heartbeat_key, 'string') then
+    or not valid_type(heartbeat_key, 'string')
+    or not valid_type(dead_letter_queue, 'set') then
 
     return redis.error_reply(
         'DTQ_DELAYED_DATA_ERROR Invalid Redis key type'
@@ -92,6 +96,14 @@ if recovery_mode ~= 'live'
 
     return redis.error_reply(
         'DTQ_DELAYED_DATA_ERROR Invalid recovery mode'
+    )
+end
+
+if retry_mode ~= 'immediate'
+    and retry_mode ~= 'delayed' then
+
+    return redis.error_reply(
+        'DTQ_DELAYED_DATA_ERROR Invalid retry mode'
     )
 end
 
@@ -201,7 +213,12 @@ end
 -- Prevent duplicate queue entries.
 
 if redis.call('LPOS', pending_queue, job_id)
-    or redis.call('ZSCORE', delayed_queue, job_id) then
+    or redis.call('ZSCORE', delayed_queue, job_id)
+    or redis.call(
+        'SISMEMBER',
+        dead_letter_queue,
+        job_id
+    ) == 1 then
 
     return redis.error_reply(
         'DTQ_DELAYED_DATA_ERROR Duplicate queue entry'
@@ -289,12 +306,24 @@ if attempts < max_attempts then
 
     -- Insert into the delayed Sorted Set.
 
-    redis.call(
-        'ZADD',
-        delayed_queue,
-        retry_at_ms,
-        job_id
-    )
+    if retry_mode == 'delayed' then
+
+        redis.call(
+            'ZADD',
+            delayed_queue,
+            retry_at_ms,
+            job_id
+        )
+
+    else
+
+        redis.call(
+            'RPUSH',
+            pending_queue,
+            job_id
+        )
+
+    end
 
 else
 
@@ -317,6 +346,15 @@ else
         1,
         job_id
     )
+
+    -- Atomically insert the job into the DLQ.
+
+    redis.call(
+        'SADD',
+        dead_letter_queue,
+        job_id
+    )
+
 end
 
 -- Return the updated job record atomically.
@@ -495,12 +533,22 @@ class DelayedRetryQueue:
     def __init__(
         self,
         client: Redis,
-        retry_policy: RetryPolicy,
+        retry_policy: RetryPolicy | None = None,
     ) -> None:
 
         self._client = client
 
-        self._retry_policy = retry_policy
+        self._delay_enabled = retry_policy is not None
+
+        self._retry_policy = (
+            retry_policy
+            if retry_policy is not None
+            else RetryPolicy(
+                base_delay_seconds=1,
+                max_delay_seconds=1,
+                multiplier=2,
+            )
+        )
 
         self._failure_script = (
             client.register_script(
@@ -544,6 +592,7 @@ class DelayedRetryQueue:
             JOBS_INDEX_KEY,
             REGISTERED_WORKERS_KEY,
             worker_heartbeat_key(worker_id),
+            DEAD_LETTER_QUEUE_KEY,
         ]
 
         args = [
@@ -560,6 +609,11 @@ class DelayedRetryQueue:
             self._retry_policy.base_delay_seconds,
             self._retry_policy.multiplier,
             self._retry_policy.max_delay_seconds,
+            (
+                "delayed"
+                if self._delay_enabled
+                else "immediate"
+            ),
         ]
 
         try:

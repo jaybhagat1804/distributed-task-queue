@@ -1,4 +1,4 @@
-
+from pydantic import SecretStr
 from functools import lru_cache
 from pathlib import Path
 
@@ -68,6 +68,8 @@ class Settings(BaseSettings):
         ge=1,
         le=1000,
     )
+
+    dlq_admin_token: SecretStr | None = None
 
     worker_poll_interval_seconds: float = Field(
         default=0.5,

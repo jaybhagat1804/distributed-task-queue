@@ -19,6 +19,14 @@ PROCESSING_QUEUE_KEY: Final[str] = (
 
 DELAYED_QUEUE_KEY: Final[str] = f"{KEY_PREFIX}:queue:delayed"
 
+DEAD_LETTER_QUEUE_KEY: Final[str] = (
+    f"{KEY_PREFIX}:queue:dead-letter"
+)
+
+REDRIVEN_JOBS_KEY: Final[str] = (
+    f"{KEY_PREFIX}:dlq:redriven"
+)
+
 JOBS_INDEX_KEY: Final[str] = (
     f"{KEY_PREFIX}:jobs:index"
 )

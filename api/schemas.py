@@ -67,6 +67,16 @@ class JobResponse(BaseModel):
 
     completed_at: datetime | None
 
+class DeadLetterJobResponse(JobResponse):
+
+    error: str
+
+class RedriveResponse(BaseModel):
+
+    source_job_id: UUID
+
+    job_id: UUID
+
 class QueueStatsResponse(BaseModel):
 
     model_config = ConfigDict(

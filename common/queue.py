@@ -365,196 +365,6 @@ redis.call(
 return redis.call("HGETALL", KEYS[1])
 """
 
-
-_FAIL_SCRIPT = """
--- Validate the job metadata key.
-local job_type = redis.call("TYPE", KEYS[1]).ok
-
-if job_type == "none" then
-    return 0
-end
-
-if job_type ~= "hash" then
-    return redis.error_reply("DTQ: Invalid job metadata type")
-end
-
--- Read the current execution metadata.
-local fields = redis.call(
-    "HMGET",
-    KEYS[1],
-    "id",
-    "status",
-    "worker_id",
-    "claim_token",
-    "started_at",
-    "completed_at",
-    "result",
-    "error",
-    "attempts",
-    "max_attempts"
-)
-
-local stored_id = fields[1]
-local status = fields[2]
-local stored_worker = fields[3]
-local stored_token = fields[4]
-
--- Validate job identity.
-if stored_id ~= ARGV[1] then
-    return redis.error_reply("DTQ: Job ID mismatch")
-end
-
--- Only running jobs can report execution failure.
-if status ~= "RUNNING" then
-
-    if status == "PENDING"
-        or status == "DONE"
-        or status == "FAILED" then
-
-        return -1
-    end
-
-    return redis.error_reply("DTQ: Invalid job status")
-end
-
--- Verify worker ownership.
-if stored_worker ~= ARGV[2]
-    or stored_token ~= ARGV[3] then
-
-    return -1
-end
-
--- Validate running-state invariants.
-if not fields[5]
-    or fields[5] == ""
-    or fields[6] ~= ""
-    or fields[7] ~= "null"
-    or fields[8] ~= "" then
-
-    return redis.error_reply("DTQ: Invalid running job state")
-end
-
--- Validate attempt counters.
-local attempts_raw = fields[9]
-local max_attempts_raw = fields[10]
-
-if not attempts_raw or not max_attempts_raw
-    or not string.match(attempts_raw, "^%d+$")
-    or not string.match(max_attempts_raw, "^%d+$") then
-
-    return redis.error_reply("DTQ: Invalid attempt counters")
-end
-
-local attempts = tonumber(attempts_raw)
-local max_attempts = tonumber(max_attempts_raw)
-
-if not attempts or not max_attempts
-    or attempts < 1
-    or max_attempts > 9007199254740991
-    or attempts > max_attempts then
-
-    return redis.error_reply("DTQ: Invalid attempt state")
-end
-
--- Determine whether the job can be retried.
-local should_retry = attempts < max_attempts
-
--- Validate the processing queue.
-local processing_type = redis.call("TYPE", KEYS[2]).ok
-
-if processing_type ~= "list" then
-    return redis.error_reply("DTQ: Invalid processing queue")
-end
-
--- Validate the pending queue if needed.
-if should_retry then
-
-    local pending_type = redis.call("TYPE", KEYS[3]).ok
-
-    if pending_type ~= "none" and pending_type ~= "list" then
-        return redis.error_reply("DTQ: Invalid pending queue")
-    end
-end
-
--- Validate the job index.
-local index_type = redis.call("TYPE", KEYS[4]).ok
-
-if index_type ~= "set" then
-    return redis.error_reply("DTQ: Invalid job index")
-end
-
-if redis.call("SISMEMBER", KEYS[4], ARGV[1]) ~= 1 then
-    return redis.error_reply("DTQ: Job missing from index")
-end
-
--- Verify exactly one processing entry exists.
-local positions = redis.call(
-    "LPOS",
-    KEYS[2],
-    ARGV[1],
-    "COUNT",
-    2
-)
-
-if #positions ~= 1 then
-    return redis.error_reply(
-        "DTQ: Invalid processing queue membership"
-    )
-end
-
--- Ensure a failure reason is supplied.
-if ARGV[4] == "" then
-    return redis.error_reply("DTQ: Missing failure reason")
-end
-
--- Determine the next execution state.
-local next_status = "FAILED"
-local next_started_at = fields[5]
-local next_completed_at = ARGV[5]
-
-if should_retry then
-
-    next_status = "PENDING"
-    next_started_at = ""
-    next_completed_at = ""
-end
-
--- Update the job metadata.
-redis.call(
-    "HSET",
-    KEYS[1],
-    "status", next_status,
-    "worker_id", "",
-    "claim_token", "",
-    "result", "null",
-    "error", ARGV[4],
-    "started_at", next_started_at,
-    "completed_at", next_completed_at
-)
-
--- Remove the previous execution from processing.
-redis.call(
-    "LREM",
-    KEYS[2],
-    1,
-    ARGV[1]
-)
-
--- Requeue only if another attempt is permitted.
-if should_retry then
-
-    redis.call(
-        "RPUSH",
-        KEYS[3],
-        ARGV[1]
-    )
-end
-
--- Return the updated job metadata.
-return redis.call("HGETALL", KEYS[1])
-"""
-
-
 class JobAlreadyExistsError(Exception):
     """Raised when a job ID has already been registered."""
 
@@ -582,7 +392,15 @@ class TaskQueue:
 
         self._client = client
 
-        # NEW: Store the delayed retry queue.
+        if delayed_queue is None:
+
+            from common.delayed_queue import DelayedRetryQueue
+
+            delayed_queue = DelayedRetryQueue(
+                client=client,
+                retry_policy=None,
+            )
+
         self._delayed_queue = delayed_queue
 
         self._enqueue_script = client.register_script(
@@ -595,10 +413,6 @@ class TaskQueue:
 
         self._complete_script = client.register_script(
             _WORKER_LEASE_GUARD + _COMPLETE_SCRIPT
-        )
-
-        self._fail_script = client.register_script(
-            _WORKER_LEASE_GUARD + _FAIL_SCRIPT
         )
 
     def enqueue(self, job: Job) -> Job:
@@ -980,86 +794,26 @@ class TaskQueue:
         error: str,
     ) -> Job:
 
-        """Atomically handle failure of a claimed job."""
+        """Atomically handle a failed job execution."""
 
         job_id = str(UUID(str(job_id)))
+
         worker_id = str(UUID(str(worker_id)))
+
         claim_token = str(UUID(str(claim_token)))
 
-        if not isinstance(error, str):
-            raise TypeError(
-                "Failure reason must be a string."
-            )
-
-        error = error.strip()
-
-        if not error:
-            raise ValueError(
-                "Failure reason cannot be empty."
-            )
-
-        if self._delayed_queue is not None:
-            record = self._delayed_queue.transition_failure(
-                job_id = job_id,
-                worker_id = worker_id,
-                claim_token = claim_token,
-                error = error,
-            )
-
-            if record is None:
-                raise QueueDataError(
-                    "Unexpected skipped live failure transition."
-                )
-            return self._decode_job(
-                job_id,
-                record,
-            )
-
-        keys = [
-            job_key(job_id),
-            PROCESSING_QUEUE_KEY,
-            PENDING_QUEUE_KEY,
-            JOBS_INDEX_KEY,
-        ]
-
-        args = [
-            job_id,
-            worker_id,
-            claim_token,
-            error,
-            utc_now().isoformat(),
-        ]
-
-        response = _call_with_worker_lease(
-            self._fail_script,
+        record = self._delayed_queue.transition_failure(
+            job_id=job_id,
             worker_id=worker_id,
-            keys=keys,
-            args=args,
+            claim_token=claim_token,
+            error=error,
         )
 
-        if response == 0:
-            raise JobNotFoundError(
-                f"Job {job_id} does not exist."
-            )
+        if record is None:
 
-        if response == -1:
-            raise JobOwnershipError(
-                f"Cannot fail job {job_id}: "
-                "invalid status or execution ownership."
-            )
-
-        if not isinstance(response, list) or len(response) % 2 != 0:
             raise QueueDataError(
-                "Unexpected response from failure script."
+                "Unexpected skipped live failure transition."
             )
-
-        record = dict(
-            zip(
-                response[::2],
-                response[1::2],
-                strict=True,
-            )
-        )
 
         return self._decode_job(
             job_id,
