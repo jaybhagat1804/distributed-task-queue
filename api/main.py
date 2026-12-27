@@ -14,6 +14,7 @@ from api.routes.stats import router as stats_router
 
 from api.exceptions import register_exception_handlers
 from api.routes.dlq import router as dlq_router
+from api.routes.monitoring import router as monitoring_router
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -58,6 +59,7 @@ register_exception_handlers(app)
 app.include_router(jobs_router)
 app.include_router(stats_router)
 app.include_router(dlq_router)
+app.include_router(monitoring_router)
 
 @app.get("/health", tags=["Health"])
 def health_check() -> dict[str, str]:

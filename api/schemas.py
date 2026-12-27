@@ -93,3 +93,24 @@ class QueueStatsResponse(BaseModel):
     failed: NonNegativeInt
 
     total: NonNegativeInt
+
+class QueueDepthsResponse(BaseModel):
+
+    ready: int = Field(ge=0)
+
+    processing: int = Field(ge=0)
+
+    delayed: int = Field(ge=0)
+
+    dead_letter: int = Field(ge=0)
+
+
+class MonitoringStatsResponse(BaseModel):
+
+    job_counts: QueueStatsResponse
+
+    queue_depths: QueueDepthsResponse
+
+    redriven_jobs: int = Field(ge=0)
+
+    captured_at: datetime
