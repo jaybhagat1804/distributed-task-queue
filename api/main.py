@@ -1,3 +1,7 @@
+from pathlib import Path
+
+from fastapi.staticfiles import StaticFiles
+
 import logging
 from contextlib import asynccontextmanager
 
@@ -15,6 +19,11 @@ from api.routes.stats import router as stats_router
 from api.exceptions import register_exception_handlers
 from api.routes.dlq import router as dlq_router
 from api.routes.monitoring import router as monitoring_router
+
+DASHBOARD_DIR = (
+    Path(__file__).resolve().parents[1]
+    / "dashboard"
+)
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -88,3 +97,12 @@ def readiness_check(request: Request) -> dict[str, str]:
         "status": "ready",
         "redis": "connected"
     }
+
+app.mount(
+    "/dashboard",
+    StaticFiles(
+        directory=str(DASHBOARD_DIR),
+        html=True,
+    ),
+    name="dashboard",
+)

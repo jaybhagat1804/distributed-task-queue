@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>Distributed Task Queue | Dashboard</title>
+
+    <link
+        rel="stylesheet"
+        href="./css/styles.css"
+    >
+
+    <script
+        type="module"
+        src="./js/app.js"
+    ></script>
+
+</head>
+
+<body>
+
+    <header class="header">
+
+        <div class="brand">
+
+            <div class="brand-icon">DTQ</div>
+
+            <div>
+                <h1>Distributed Task Queue</h1>
+
+                <p class="subtitle">
+                    System monitoring
+                </p>
+            </div>
+
+        </div>
+
+        <div class="header-actions">
+
+            <div
+                id="connection-status"
+                class="status-indicator"
+                data-state="loading"
+                role="status"
+            >
+                Connecting...
+            </div>
+
+            <button
+                id="refresh-button"
+                class="button"
+                type="button"
+            >
+                Refresh
+            </button>
+
+        </div>
+
+    </header>
+
+    <main
+        id="dashboard"
+        class="dashboard"
+        aria-busy="false"
+    >
+
+        <section class="page-intro">
+
+            <div>
+                <h2>System overview</h2>
+
+                <p>
+                    Monitor queue activity,
+                    job execution and worker availability.
+                </p>
+            </div>
+
+            <a
+                class="documentation-link"
+                href="/docs"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                API Documentation
+            </a>
+
+        </section>
+
+        <div
+            id="error-message"
+            class="error-message"
+            role="alert"
+            hidden
+        ></div>
+
+        <section
+            class="panel"
+            aria-labelledby="job-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="job-heading">
+                    Job overview
+                </h2>
+
+            </div>
+
+            <div
+                id="job-metrics"
+                class="metrics-grid"
+            ></div>
+
+        </section>
+
+        <section
+            class="panel"
+            aria-labelledby="queue-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="queue-heading">
+                    Queue depths
+                </h2>
+
+            </div>
+
+            <div
+                id="queue-metrics"
+                class="metrics-grid"
+            ></div>
+
+        </section>
+
+        <section
+            class="panel"
+            aria-labelledby="worker-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="worker-heading">
+                    Worker availability
+                </h2>
+
+            </div>
+
+            <div
+                id="worker-metrics"
+                class="metrics-grid"
+            ></div>
+
+        </section>
+
+        <footer class="dashboard-footer">
+
+            <p id="queue-captured-at">
+                Queue snapshot: Not available
+            </p>
+
+            <p id="worker-captured-at">
+                Worker snapshot: Not available
+            </p>
+
+        </footer>
+
+    </main>
+
+</body>
+
+</html>
