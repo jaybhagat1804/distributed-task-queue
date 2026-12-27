@@ -1,5 +1,6 @@
 import json
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import (
@@ -112,5 +113,41 @@ class MonitoringStatsResponse(BaseModel):
     queue_depths: QueueDepthsResponse
 
     redriven_jobs: int = Field(ge=0)
+
+    captured_at: datetime
+
+class WorkerResponse(BaseModel):
+
+    worker_id: UUID
+
+    status: Literal["ALIVE", "EXPIRED"]
+
+    heartbeat_ttl_ms: int | None = Field(
+        ge=0
+    )
+
+    running_job_ids: list[UUID]
+
+
+class WorkerCountsResponse(BaseModel):
+
+    registered: int = Field(ge=0)
+
+    active: int = Field(ge=0)
+
+    expired: int = Field(ge=0)
+
+    busy: int = Field(ge=0)
+
+    idle: int = Field(ge=0)
+
+    assigned_jobs: int = Field(ge=0)
+
+
+class WorkerMonitoringResponse(BaseModel):
+
+    worker_counts: WorkerCountsResponse
+
+    workers: list[WorkerResponse]
 
     captured_at: datetime
