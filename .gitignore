@@ -30,3 +30,8 @@ dist/
 dump.rdb
 appendonlydir/
 *.aof
+
+# Playwright test artifacts
+test-results/
+playwright-report/
+playwright/.cache/
