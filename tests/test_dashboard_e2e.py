@@ -5,7 +5,8 @@ import subprocess
 import sys
 import time
 
-from contextlib import ExitStack, contextmanager
+from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 from dataclasses import dataclass
 from pathlib import Path
 from uuid import uuid4
@@ -14,6 +15,8 @@ import httpx
 import pytest
 
 from playwright.sync_api import Page, expect
+
+pytestmark = pytest.mark.browser
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -26,54 +29,6 @@ BROWSER_TIMEOUT_MS = 20000
 # ==================================================
 # Test infrastructure
 # ==================================================
-
-
-@contextmanager
-def managed_process(
-    command: list[str],
-    env: dict[str, str],
-    log_path: Path,
-):
-
-    """Start a subprocess and guarantee its cleanup."""
-
-    with log_path.open(
-        "w",
-        encoding="utf-8",
-    ) as log_file:
-
-        process = subprocess.Popen(
-            command,
-            cwd=PROJECT_ROOT,
-            env=env,
-            stdout=log_file,
-            stderr=subprocess.STDOUT,
-        )
-
-        try:
-
-            yield process
-
-        finally:
-
-            if process.poll() is None:
-
-                process.terminate()
-
-                try:
-
-                    process.wait(
-                        timeout=10
-                    )
-
-                except subprocess.TimeoutExpired:
-
-                    process.kill()
-
-                    process.wait(
-                        timeout=5
-                    )
-
 
 def wait_for_api(
     process: subprocess.Popen,
@@ -168,6 +123,11 @@ class LiveDashboard:
 
     stack: ExitStack
 
+    process_launcher: Callable[
+        ...,
+        AbstractContextManager[subprocess.Popen],
+    ]
+
     def start_service(
         self,
         module: str,
@@ -185,7 +145,7 @@ class LiveDashboard:
         )
 
         return self.stack.enter_context(
-            managed_process(
+            self.process_launcher(
                 command=[
                     sys.executable,
                     "-m",
@@ -201,6 +161,7 @@ class LiveDashboard:
 def live_dashboard(
     redis_url,
     tmp_path,
+    managed_service_process,
 ):
 
     """Launch an isolated API server for browser tests."""
@@ -246,7 +207,7 @@ def live_dashboard(
     with ExitStack() as stack:
 
         api_process = stack.enter_context(
-            managed_process(
+            managed_service_process(
                 command=[
                     sys.executable,
                     "-m",
@@ -278,13 +239,14 @@ def live_dashboard(
         )
 
         yield LiveDashboard(
-            base_url=base_url,
-            admin_token=admin_token,
-            http=http,
-            env=env,
-            tmp_path=tmp_path,
-            stack=stack,
-        )
+        base_url=base_url,
+        admin_token=admin_token,
+        http=http,
+        env=env,
+        tmp_path=tmp_path,
+        stack=stack,
+        process_launcher=managed_service_process,
+    )
 
 
 # ==================================================

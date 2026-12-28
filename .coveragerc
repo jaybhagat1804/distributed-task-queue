@@ -1,0 +1,40 @@
+[run]
+
+source =
+    api
+    common
+    worker
+    reaper
+    scheduler
+
+branch = True
+
+patch =
+    subprocess
+
+sigterm = True
+
+parallel = True
+
+relative_files = True
+
+
+[report]
+
+show_missing = True
+
+skip_covered = False
+
+precision = 2
+
+
+[html]
+
+directory = htmlcov
+
+title = Distributed Task Queue - Coverage Report
+
+
+[json]
+
+output = coverage.json

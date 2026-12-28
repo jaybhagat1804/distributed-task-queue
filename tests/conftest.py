@@ -17,6 +17,7 @@ from redis.exceptions import RedisError
 from api.main import app
 
 from common.config import get_settings
+from contextlib import contextmanager
 
 
 # --------------------------------------------------
@@ -292,3 +293,72 @@ def scheduler_process(
                 process.kill()
 
                 process.wait(timeout=5)
+
+def pytest_configure(config):
+
+    config.addinivalue_line(
+        "markers",
+        "browser: browser-based end-to-end tests",
+    )
+
+@pytest.fixture
+def managed_service_process():
+
+    """Provide safely managed subprocesses for tests."""
+
+    @contextmanager
+    def launch(
+        command: list[str],
+        env: dict[str, str],
+        log_path: Path,
+    ):
+
+        project_root = (
+            Path(__file__)
+            .resolve()
+            .parents[1]
+        )
+
+        log_path.parent.mkdir(
+            parents=True,
+            exist_ok=True,
+        )
+
+        with log_path.open(
+            "w",
+            encoding="utf-8",
+        ) as log_file:
+
+            process = subprocess.Popen(
+                command,
+                cwd=project_root,
+                env=env,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+            )
+
+            try:
+
+                yield process
+
+            finally:
+
+                if process.poll() is None:
+
+                    process.terminate()
+
+                    try:
+
+                        process.wait(
+                            timeout=10
+                        )
+
+                    except subprocess.TimeoutExpired:
+
+                        process.kill()
+
+                        process.wait(
+                            timeout=5
+                        )
+
+    return launch
