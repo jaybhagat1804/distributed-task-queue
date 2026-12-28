@@ -53,6 +53,51 @@
                 Connecting...
             </div>
 
+            <div class="polling-controls">
+
+                <label class="checkbox-control">
+
+                    <input
+                        id="auto-refresh"
+                        type="checkbox"
+                        checked
+                    >
+
+                    Auto-refresh
+
+                </label>
+
+                <label class="interval-control">
+
+                    Refresh interval
+
+                    <select id="refresh-interval">
+
+                        <option value="2000">
+                            2 seconds
+                        </option>
+
+                        <option
+                            value="5000"
+                            selected
+                        >
+                            5 seconds
+                        </option>
+
+                        <option value="10000">
+                            10 seconds
+                        </option>
+
+                        <option value="30000">
+                            30 seconds
+                        </option>
+
+                    </select>
+
+                </label>
+
+            </div>
+
             <button
                 id="refresh-button"
                 class="button"
@@ -74,12 +119,14 @@
         <section class="page-intro">
 
             <div>
+
                 <h2>System overview</h2>
 
                 <p>
                     Monitor queue activity,
                     job execution and worker availability.
                 </p>
+
             </div>
 
             <a
@@ -157,6 +204,205 @@
                 id="worker-metrics"
                 class="metrics-grid"
             ></div>
+
+        </section>
+
+
+        <!-- Job and queue visualization -->
+
+        <div class="charts-grid">
+
+            <section
+                class="detail-panel"
+                aria-labelledby="distribution-heading"
+            >
+
+                <div class="section-header">
+
+                    <h2 id="distribution-heading">
+                        Job status distribution
+                    </h2>
+
+                </div>
+
+                <div
+                    id="job-status-chart"
+                    class="chart-container"
+                ></div>
+
+            </section>
+
+            <section
+                class="detail-panel"
+                aria-labelledby="depth-heading"
+            >
+
+                <div class="section-header">
+
+                    <h2 id="depth-heading">
+                        Queue depth comparison
+                    </h2>
+
+                </div>
+
+                <div
+                    id="queue-depth-chart"
+                    class="chart-container"
+                ></div>
+
+            </section>
+
+        </div>
+
+
+        <!-- Individual worker monitoring -->
+
+        <section
+            class="detail-panel"
+            aria-labelledby="worker-table-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="worker-table-heading">
+                    Worker monitoring
+                </h2>
+
+            </div>
+
+            <div
+                class="table-wrapper"
+                tabindex="0"
+                role="region"
+                aria-label="Worker monitoring table"
+            >
+
+                <table class="data-table">
+
+                    <thead>
+
+                        <tr>
+
+                            <th scope="col">
+                                Worker ID
+                            </th>
+
+                            <th scope="col">
+                                Lease status
+                            </th>
+
+                            <th scope="col">
+                                Activity
+                            </th>
+
+                            <th scope="col">
+                                Heartbeat TTL
+                            </th>
+
+                            <th scope="col">
+                                Assigned jobs
+                            </th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="worker-table-body">
+
+                        <tr>
+
+                            <td
+                                colspan="5"
+                                class="empty-state"
+                            >
+                                Waiting for worker data...
+                            </td>
+
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- Recent jobs -->
+
+        <section
+            class="detail-panel"
+            aria-labelledby="recent-jobs-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="recent-jobs-heading">
+                    Recent jobs
+                </h2>
+
+                <span class="section-note">
+                    Latest 20 jobs
+                </span>
+
+            </div>
+
+            <div
+                class="table-wrapper"
+                tabindex="0"
+                role="region"
+                aria-label="Recent jobs table"
+            >
+
+                <table class="data-table">
+
+                    <thead>
+
+                        <tr>
+
+                            <th scope="col">
+                                Job ID
+                            </th>
+
+                            <th scope="col">
+                                Task type
+                            </th>
+
+                            <th scope="col">
+                                Status
+                            </th>
+
+                            <th scope="col">
+                                Attempts
+                            </th>
+
+                            <th scope="col">
+                                Created at
+                            </th>
+
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="recent-jobs-table-body">
+
+                        <tr>
+
+                            <td
+                                colspan="5"
+                                class="empty-state"
+                            >
+                                Waiting for job data...
+                            </td>
+
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
 
         </section>
 

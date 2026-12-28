@@ -474,3 +474,400 @@ a:focus-visible {
     }
 
 }
+
+/* =========================================
+   Phase 6.4 - Live monitoring components
+   ========================================= */
+
+
+/* Automatic refresh controls */
+
+.header-actions {
+    flex-wrap: wrap;
+}
+
+
+.polling-controls {
+    display: flex;
+
+    align-items: center;
+
+    flex-wrap: wrap;
+
+    gap: 14px;
+}
+
+
+.checkbox-control {
+    display: inline-flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+    color: var(--text-secondary);
+
+    font-size: 13px;
+
+    cursor: pointer;
+}
+
+
+.checkbox-control input {
+    width: 16px;
+    height: 16px;
+
+    accent-color: var(--accent);
+
+    cursor: pointer;
+}
+
+
+.interval-control {
+    display: flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+    color: var(--text-secondary);
+
+    font-size: 13px;
+}
+
+
+.interval-control select {
+    padding: 8px 10px;
+
+    border: 1px solid var(--border);
+    border-radius: 8px;
+
+    background-color: var(--surface-hover);
+
+    color: var(--text-primary);
+
+    font: inherit;
+
+    cursor: pointer;
+}
+
+
+.interval-control select:focus-visible,
+.checkbox-control input:focus-visible,
+.table-wrapper:focus-visible {
+    outline: 2px solid var(--accent);
+
+    outline-offset: 3px;
+}
+
+
+/* Visualization panels */
+
+.charts-grid {
+    display: grid;
+
+    grid-template-columns:
+        repeat(2, minmax(0, 1fr));
+
+    gap: 20px;
+}
+
+
+.detail-panel {
+    min-width: 0;
+
+    padding: 24px;
+
+    margin-bottom: 24px;
+
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+
+    background-color: var(--surface);
+}
+
+
+.detail-panel .section-header {
+    flex-wrap: wrap;
+
+    gap: 8px;
+
+    margin-bottom: 20px;
+}
+
+
+.section-note {
+    color: var(--text-secondary);
+
+    font-size: 12px;
+}
+
+
+/* Horizontal bar charts */
+
+.chart-container {
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 18px;
+}
+
+
+.chart-row {
+    display: flex;
+
+    flex-direction: column;
+
+    gap: 8px;
+}
+
+
+.chart-row-header {
+    display: flex;
+
+    justify-content: space-between;
+    align-items: center;
+
+    gap: 12px;
+
+    font-size: 13px;
+}
+
+
+.chart-label {
+    color: var(--text-secondary);
+}
+
+
+.chart-value {
+    font-weight: 600;
+
+    font-variant-numeric: tabular-nums;
+}
+
+
+.chart-track {
+    height: 10px;
+
+    overflow: hidden;
+
+    border-radius: 20px;
+
+    background-color: var(--surface-hover);
+}
+
+
+.chart-bar {
+    width: 0;
+
+    height: 100%;
+
+    border-radius: 20px;
+
+    background-color: var(--accent);
+
+    transition: width 250ms ease;
+}
+
+
+.chart-bar[data-tone="success"] {
+    background-color: var(--success);
+}
+
+
+.chart-bar[data-tone="warning"] {
+    background-color: var(--warning);
+}
+
+
+.chart-bar[data-tone="danger"] {
+    background-color: var(--danger);
+}
+
+
+.chart-bar[data-tone="info"] {
+    background-color: var(--info);
+}
+
+
+/* Worker and recent jobs tables */
+
+.table-wrapper {
+    width: 100%;
+
+    overflow-x: auto;
+}
+
+
+.data-table {
+    width: 100%;
+
+    min-width: 720px;
+
+    border-collapse: collapse;
+
+    text-align: left;
+}
+
+
+.data-table th {
+    padding: 12px 14px;
+
+    border-bottom: 1px solid var(--border);
+
+    color: var(--text-secondary);
+
+    font-size: 12px;
+    font-weight: 600;
+}
+
+
+.data-table td {
+    padding: 15px 14px;
+
+    border-bottom: 1px solid var(--border);
+
+    font-size: 13px;
+
+    vertical-align: top;
+}
+
+
+.data-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+
+.data-table tbody tr:hover {
+    background-color: var(--surface-hover);
+}
+
+
+.identifier {
+    font-family:
+        "Consolas",
+        "Courier New",
+        monospace;
+
+    font-size: 12px !important;
+
+    overflow-wrap: anywhere;
+
+    max-width: 280px;
+}
+
+
+.job-id-list {
+    white-space: pre-wrap;
+
+    overflow-wrap: anywhere;
+
+    max-width: 300px;
+
+    font-family:
+        "Consolas",
+        "Courier New",
+        monospace;
+
+    font-size: 12px !important;
+}
+
+
+/* Status badges */
+
+.status-badge {
+    display: inline-flex;
+
+    align-items: center;
+
+    padding: 4px 9px;
+
+    border-radius: 6px;
+
+    font-size: 11px;
+    font-weight: 650;
+
+    white-space: nowrap;
+}
+
+
+.status-badge[data-status="DONE"],
+.status-badge[data-status="ALIVE"] {
+    background-color: rgba(74, 222, 128, 0.12);
+
+    color: var(--success);
+}
+
+
+.status-badge[data-status="RUNNING"] {
+    background-color: rgba(96, 165, 250, 0.12);
+
+    color: var(--info);
+}
+
+
+.status-badge[data-status="PENDING"] {
+    background-color: rgba(251, 191, 36, 0.12);
+
+    color: var(--warning);
+}
+
+
+.status-badge[data-status="FAILED"],
+.status-badge[data-status="EXPIRED"] {
+    background-color: rgba(248, 113, 113, 0.12);
+
+    color: var(--danger);
+}
+
+
+/* Loading and empty states */
+
+.empty-state {
+    padding: 24px !important;
+
+    text-align: center;
+
+    color: var(--text-secondary);
+
+    font-size: 13px;
+}
+
+
+/* Responsive live dashboard */
+
+@media (max-width: 1000px) {
+
+    .charts-grid {
+        grid-template-columns: 1fr;
+    }
+
+}
+
+
+@media (max-width: 768px) {
+
+    .header-actions {
+        justify-content: flex-start;
+    }
+
+    .polling-controls {
+        width: 100%;
+    }
+
+    .detail-panel {
+        padding: 16px;
+    }
+
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+
+    .chart-bar,
+    .button {
+        transition: none;
+    }
+
+}

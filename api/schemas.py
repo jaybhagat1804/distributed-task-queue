@@ -151,3 +151,25 @@ class WorkerMonitoringResponse(BaseModel):
     workers: list[WorkerResponse]
 
     captured_at: datetime
+
+class RecentJobResponse(BaseModel):
+
+    model_config = ConfigDict(
+        from_attributes=True
+    )
+
+    id: UUID
+
+    type: str
+
+    status: JobStatus
+
+    attempts: int = Field(ge=0)
+
+    max_attempts: int = Field(ge=1)
+
+    created_at: datetime
+
+    started_at: datetime | None = None
+
+    completed_at: datetime | None = None

@@ -128,3 +128,426 @@ export function setConnectionStatus(
     element.textContent = message;
 
 }
+
+export function renderBarChart(
+    container,
+    items,
+    mode = "max"
+) {
+
+    const hasValidValues = items.every(
+        item => (
+            Number.isSafeInteger(item.value)
+            && item.value >= 0
+        )
+    );
+
+    if (!hasValidValues) {
+
+        const message = document.createElement(
+            "p"
+        );
+
+        message.className = "empty-state";
+
+        message.textContent = (
+            "Waiting for monitoring data..."
+        );
+
+        container.replaceChildren(message);
+
+        return;
+
+    }
+
+    const values = items.map(
+        item => item.value
+    );
+
+    const denominator = (
+        mode === "share"
+            ? values.reduce(
+                (sum, value) => sum + value,
+                0
+            )
+            : Math.max(0, ...values)
+    );
+
+    const fragment = document.createDocumentFragment();
+
+    for (const item of items) {
+
+        const percentage = (
+            denominator > 0
+                ? item.value / denominator * 100
+                : 0
+        );
+
+        const row = document.createElement(
+            "div"
+        );
+
+        row.className = "chart-row";
+
+
+        const header = document.createElement(
+            "div"
+        );
+
+        header.className = "chart-row-header";
+
+
+        const label = document.createElement(
+            "span"
+        );
+
+        label.className = "chart-label";
+
+        label.textContent = item.label;
+
+
+        const value = document.createElement(
+            "span"
+        );
+
+        value.className = "chart-value";
+
+        value.textContent = (
+            mode === "share"
+                ? (
+                    `${formatMetricValue(item.value)} ` +
+                    `(${percentage.toFixed(1)}%)`
+                )
+                : formatMetricValue(item.value)
+        );
+
+        header.append(
+            label,
+            value
+        );
+
+
+        const track = document.createElement(
+            "div"
+        );
+
+        track.className = "chart-track";
+
+        track.setAttribute(
+            "aria-hidden",
+            "true"
+        );
+
+
+        const bar = document.createElement(
+            "div"
+        );
+
+        bar.className = "chart-bar";
+
+        bar.dataset.tone = (
+            item.tone ?? "default"
+        );
+
+        bar.style.width = (
+            `${Math.min(100, percentage)}%`
+        );
+
+        track.append(bar);
+
+        row.append(
+            header,
+            track
+        );
+
+        fragment.append(row);
+
+    }
+
+    container.replaceChildren(
+        fragment
+    );
+
+}
+
+
+export function createStatusBadge(
+    status
+) {
+
+    const badge = document.createElement(
+        "span"
+    );
+
+    badge.className = "status-badge";
+
+    badge.dataset.status = status;
+
+    badge.textContent = status;
+
+    return badge;
+
+}
+
+
+function appendTableCell(
+    row,
+    content,
+    className = ""
+) {
+
+    const cell = document.createElement(
+        "td"
+    );
+
+    if (className) {
+
+        cell.className = className;
+
+    }
+
+    if (content instanceof Node) {
+
+        cell.append(content);
+
+    } else {
+
+        cell.textContent = String(
+            content ?? "—"
+        );
+
+    }
+
+    row.append(cell);
+
+}
+
+
+function renderEmptyTable(
+    tableBody,
+    columnCount,
+    message
+) {
+
+    const row = document.createElement(
+        "tr"
+    );
+
+    const cell = document.createElement(
+        "td"
+    );
+
+    cell.colSpan = columnCount;
+
+    cell.className = "empty-state";
+
+    cell.textContent = message;
+
+    row.append(cell);
+
+    tableBody.replaceChildren(row);
+
+}
+
+
+function formatHeartbeatTTL(
+    ttlMilliseconds
+) {
+
+    if (
+        typeof ttlMilliseconds !== "number"
+        || ttlMilliseconds < 0
+    ) {
+
+        return "—";
+
+    }
+
+    return (
+        `${(ttlMilliseconds / 1000).toFixed(1)} s`
+    );
+
+}
+
+
+export function renderWorkerTable(
+    tableBody,
+    workers
+) {
+
+    if (!Array.isArray(workers)) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "Waiting for worker data..."
+        );
+
+        return;
+
+    }
+
+    if (workers.length === 0) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "No registered workers."
+        );
+
+        return;
+
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (const worker of workers) {
+
+        const row = document.createElement(
+            "tr"
+        );
+
+        const jobs = (
+            worker.running_job_ids ?? []
+        );
+
+        let activity;
+
+        if (worker.status === "EXPIRED") {
+
+            activity = (
+                jobs.length > 0
+                    ? "Recovery pending"
+                    : "Expired"
+            );
+
+        } else {
+
+            activity = (
+                jobs.length > 0
+                    ? "Busy"
+                    : "Idle"
+            );
+
+        }
+
+        appendTableCell(
+            row,
+            worker.worker_id,
+            "identifier"
+        );
+
+        appendTableCell(
+            row,
+            createStatusBadge(
+                worker.status
+            )
+        );
+
+        appendTableCell(
+            row,
+            activity
+        );
+
+        appendTableCell(
+            row,
+            formatHeartbeatTTL(
+                worker.heartbeat_ttl_ms
+            )
+        );
+
+        appendTableCell(
+            row,
+            jobs.length > 0
+                ? jobs.join("\n")
+                : "—",
+            "job-id-list"
+        );
+
+        fragment.append(row);
+
+    }
+
+    tableBody.replaceChildren(
+        fragment
+    );
+
+}
+
+
+export function renderRecentJobsTable(
+    tableBody,
+    jobs
+) {
+
+    if (!Array.isArray(jobs)) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "Waiting for job data..."
+        );
+
+        return;
+
+    }
+
+    if (jobs.length === 0) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "No jobs have been submitted."
+        );
+
+        return;
+
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (const job of jobs) {
+
+        const row = document.createElement(
+            "tr"
+        );
+
+        appendTableCell(
+            row,
+            job.id,
+            "identifier"
+        );
+
+        appendTableCell(
+            row,
+            job.type
+        );
+
+        appendTableCell(
+            row,
+            createStatusBadge(
+                job.status
+            )
+        );
+
+        appendTableCell(
+            row,
+            `${job.attempts}/${job.max_attempts}`
+        );
+
+        appendTableCell(
+            row,
+            formatTimestamp(
+                job.created_at
+            )
+        );
+
+        fragment.append(row);
+
+    }
+
+    tableBody.replaceChildren(
+        fragment
+    );
+
+}

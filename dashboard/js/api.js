@@ -78,3 +78,19 @@ export function getWorkerMonitoring() {
     return requestJson("/monitoring/workers");
 
 }
+
+export function getRecentJobs(
+    limit = 20
+) {
+
+    const params = new URLSearchParams(
+        {
+            limit: String(limit)
+        }
+    );
+
+    return requestJson(
+        `/monitoring/jobs?${params.toString()}`
+    );
+
+}

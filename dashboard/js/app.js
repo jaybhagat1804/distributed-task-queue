@@ -1,15 +1,33 @@
 import {
     getReadiness,
     getMonitoringStats,
-    getWorkerMonitoring
+    getWorkerMonitoring,
+    getRecentJobs
 } from "./api.js";
 
 
 import {
     renderMetrics,
     formatTimestamp,
-    setConnectionStatus
+    setConnectionStatus,
+    renderBarChart,
+    renderWorkerTable,
+    renderRecentJobsTable
 } from "./components.js";
+
+
+const RECENT_JOBS_LIMIT = 20;
+
+const DEFAULT_REFRESH_INTERVAL_MS = 5000;
+
+const ALLOWED_REFRESH_INTERVALS = new Set(
+    [
+        2000,
+        5000,
+        10000,
+        30000
+    ]
+);
 
 
 const elements = {
@@ -26,6 +44,14 @@ const elements = {
         "refresh-button"
     ),
 
+    autoRefresh: document.getElementById(
+        "auto-refresh"
+    ),
+
+    refreshInterval: document.getElementById(
+        "refresh-interval"
+    ),
+
     errorMessage: document.getElementById(
         "error-message"
     ),
@@ -40,6 +66,22 @@ const elements = {
 
     workerMetrics: document.getElementById(
         "worker-metrics"
+    ),
+
+    jobStatusChart: document.getElementById(
+        "job-status-chart"
+    ),
+
+    queueDepthChart: document.getElementById(
+        "queue-depth-chart"
+    ),
+
+    workerTableBody: document.getElementById(
+        "worker-table-body"
+    ),
+
+    recentJobsTableBody: document.getElementById(
+        "recent-jobs-table-body"
     ),
 
     queueCapturedAt: document.getElementById(
@@ -59,7 +101,11 @@ const state = {
 
     monitoringStats: null,
 
-    workerMonitoring: null
+    workerMonitoring: null,
+
+    recentJobs: null,
+
+    refreshTimerId: null
 
 };
 
@@ -184,6 +230,78 @@ function renderWorkerMetrics(
 }
 
 
+function renderJobStatusChart(
+    monitoringStats
+) {
+
+    const counts = monitoringStats?.job_counts;
+
+    renderBarChart(
+        elements.jobStatusChart,
+        [
+            {
+                label: "Completed",
+                value: counts?.done,
+                tone: "success"
+            },
+            {
+                label: "Pending",
+                value: counts?.pending,
+                tone: "warning"
+            },
+            {
+                label: "Running",
+                value: counts?.running,
+                tone: "info"
+            },
+            {
+                label: "Failed",
+                value: counts?.failed,
+                tone: "danger"
+            }
+        ],
+        "share"
+    );
+
+}
+
+
+function renderQueueDepthChart(
+    monitoringStats
+) {
+
+    const depths = monitoringStats?.queue_depths;
+
+    renderBarChart(
+        elements.queueDepthChart,
+        [
+            {
+                label: "Ready",
+                value: depths?.ready,
+                tone: "default"
+            },
+            {
+                label: "Processing",
+                value: depths?.processing,
+                tone: "info"
+            },
+            {
+                label: "Delayed retries",
+                value: depths?.delayed,
+                tone: "warning"
+            },
+            {
+                label: "Dead letter",
+                value: depths?.dead_letter,
+                tone: "danger"
+            }
+        ],
+        "max"
+    );
+
+}
+
+
 function renderDashboard() {
 
     renderJobMetrics(
@@ -196,6 +314,24 @@ function renderDashboard() {
 
     renderWorkerMetrics(
         state.workerMonitoring
+    );
+
+    renderJobStatusChart(
+        state.monitoringStats
+    );
+
+    renderQueueDepthChart(
+        state.monitoringStats
+    );
+
+    renderWorkerTable(
+        elements.workerTableBody,
+        state.workerMonitoring?.workers
+    );
+
+    renderRecentJobsTable(
+        elements.recentJobsTableBody,
+        state.recentJobs
     );
 
     elements.queueCapturedAt.textContent = (
@@ -215,7 +351,9 @@ function renderDashboard() {
 }
 
 
-function setLoading(loading) {
+function setLoading(
+    loading
+) {
 
     state.loading = loading;
 
@@ -253,6 +391,81 @@ function clearError() {
 }
 
 
+function hasPreviousData() {
+
+    return (
+        state.monitoringStats !== null
+        && state.workerMonitoring !== null
+        && state.recentJobs !== null
+    );
+
+}
+
+
+function getRefreshInterval() {
+
+    const selectedInterval = Number(
+        elements.refreshInterval.value
+    );
+
+    if (
+        ALLOWED_REFRESH_INTERVALS.has(
+            selectedInterval
+        )
+    ) {
+
+        return selectedInterval;
+
+    }
+
+    return DEFAULT_REFRESH_INTERVAL_MS;
+
+}
+
+
+function clearRefreshTimer() {
+
+    if (state.refreshTimerId !== null) {
+
+        clearTimeout(
+            state.refreshTimerId
+        );
+
+        state.refreshTimerId = null;
+
+    }
+
+}
+
+
+function scheduleNextRefresh() {
+
+    clearRefreshTimer();
+
+    if (
+        !elements.autoRefresh.checked
+        || document.hidden
+        || state.loading
+    ) {
+
+        return;
+
+    }
+
+    state.refreshTimerId = setTimeout(
+        () => {
+
+            state.refreshTimerId = null;
+
+            void refreshDashboard();
+
+        },
+        getRefreshInterval()
+    );
+
+}
+
+
 async function refreshDashboard() {
 
     if (state.loading) {
@@ -261,15 +474,19 @@ async function refreshDashboard() {
 
     }
 
+    clearRefreshTimer();
+
     setLoading(true);
 
-    clearError();
+    if (!hasPreviousData()) {
 
-    setConnectionStatus(
-        elements.connectionStatus,
-        "loading",
-        "Refreshing..."
-    );
+        setConnectionStatus(
+            elements.connectionStatus,
+            "loading",
+            "Connecting..."
+        );
+
+    }
 
     try {
 
@@ -277,7 +494,8 @@ async function refreshDashboard() {
             [
                 getReadiness(),
                 getMonitoringStats(),
-                getWorkerMonitoring()
+                getWorkerMonitoring(),
+                getRecentJobs(RECENT_JOBS_LIMIT)
             ]
         );
 
@@ -294,7 +512,8 @@ async function refreshDashboard() {
         const [
             readinessResult,
             monitoringResult,
-            workerResult
+            workerResult,
+            jobsResult
         ] = results;
 
         if (
@@ -308,6 +527,18 @@ async function refreshDashboard() {
 
         }
 
+        if (
+            !Array.isArray(
+                jobsResult.value
+            )
+        ) {
+
+            throw new Error(
+                "Invalid recent jobs response."
+            );
+
+        }
+
         state.monitoringStats = (
             monitoringResult.value
         );
@@ -316,7 +547,13 @@ async function refreshDashboard() {
             workerResult.value
         );
 
+        state.recentJobs = (
+            jobsResult.value
+        );
+
         renderDashboard();
+
+        clearError();
 
         setConnectionStatus(
             elements.connectionStatus,
@@ -326,15 +563,12 @@ async function refreshDashboard() {
 
     } catch (error) {
 
-        const hasPreviousData = (
-            state.monitoringStats !== null
-            && state.workerMonitoring !== null
-        );
+        const hasSnapshot = hasPreviousData();
 
         setConnectionStatus(
             elements.connectionStatus,
             "error",
-            hasPreviousData
+            hasSnapshot
                 ? "Stale data"
                 : "Monitoring unavailable"
         );
@@ -348,7 +582,7 @@ async function refreshDashboard() {
         showError(
             errorMessage +
             (
-                hasPreviousData
+                hasSnapshot
                     ? " Showing the last successful snapshot."
                     : ""
             )
@@ -357,6 +591,51 @@ async function refreshDashboard() {
     } finally {
 
         setLoading(false);
+
+        scheduleNextRefresh();
+
+    }
+
+}
+
+
+function handleAutoRefreshChange() {
+
+    clearRefreshTimer();
+
+    if (elements.autoRefresh.checked) {
+
+        if (!document.hidden) {
+
+            void refreshDashboard();
+
+        }
+
+    }
+
+}
+
+
+function handleRefreshIntervalChange() {
+
+    scheduleNextRefresh();
+
+}
+
+
+function handleVisibilityChange() {
+
+    if (document.hidden) {
+
+        clearRefreshTimer();
+
+        return;
+
+    }
+
+    if (elements.autoRefresh.checked) {
+
+        void refreshDashboard();
 
     }
 
@@ -370,6 +649,21 @@ function initializeDashboard() {
     elements.refreshButton.addEventListener(
         "click",
         refreshDashboard
+    );
+
+    elements.autoRefresh.addEventListener(
+        "change",
+        handleAutoRefreshChange
+    );
+
+    elements.refreshInterval.addEventListener(
+        "change",
+        handleRefreshIntervalChange
+    );
+
+    document.addEventListener(
+        "visibilitychange",
+        handleVisibilityChange
     );
 
     void refreshDashboard();

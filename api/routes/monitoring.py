@@ -1,8 +1,9 @@
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 
 from api.schemas import (
     MonitoringStatsResponse,
     WorkerMonitoringResponse,
+    RecentJobResponse,
 )
 from common.monitoring import (
     QueueMonitor,
@@ -68,3 +69,32 @@ def get_monitoring_workers(
     return WorkerMonitoringResponse.model_validate(
         snapshot
     )
+
+
+@router.get(
+    "/jobs",
+    response_model=list[RecentJobResponse],
+)
+def get_recent_jobs(
+    request: Request,
+    limit: int = Query(
+        default=20,
+        ge=1,
+        le=100,
+    ),
+) -> list[RecentJobResponse]:
+
+    """Return recent jobs without payloads or results."""
+
+    queue = request.app.state.queue
+
+    jobs = queue.list_jobs(
+        status=None
+    )
+
+    recent_jobs = jobs[:limit]
+
+    return [
+        RecentJobResponse.model_validate(job)
+        for job in recent_jobs
+    ]
