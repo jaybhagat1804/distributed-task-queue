@@ -405,6 +405,408 @@
             </div>
 
         </section>
+<!-- Job submission -->
+
+        <section
+            class="detail-panel"
+            aria-labelledby="submit-job-heading"
+        >
+
+            <div class="section-header">
+                <h2 id="submit-job-heading">
+                    Submit a new job
+                </h2>
+            </div>
+
+            <form
+                id="job-submit-form"
+                class="management-form"
+            >
+
+                <div class="form-field">
+
+                    <label for="task-type">
+                        Task type
+                    </label>
+
+                    <select id="task-type" required>
+
+                        <option value="add">
+                            Add
+                        </option>
+
+                        <option value="multiply">
+                            Multiply
+                        </option>
+
+                        <option value="sleep">
+                            Sleep
+                        </option>
+
+                        <option value="echo">
+                            Echo
+                        </option>
+
+                        <option value="fail">
+                            Intentional failure
+                        </option>
+
+                    </select>
+
+                </div>
+
+                <div class="form-field">
+
+                    <label for="task-payload">
+                        JSON payload
+                    </label>
+
+                    <textarea
+                        id="task-payload"
+                        rows="6"
+                        spellcheck="false"
+                        required
+                    ></textarea>
+
+                </div>
+
+                <div class="form-actions">
+
+                    <button
+                        id="submit-job-button"
+                        class="button button-primary"
+                        type="submit"
+                    >
+                        Submit job
+                    </button>
+
+                </div>
+
+                <p
+                    id="submit-job-message"
+                    class="operation-message"
+                    role="status"
+                    hidden
+                ></p>
+
+            </form>
+
+        </section>
+
+
+        <!-- Job filtering -->
+
+        <section
+            class="detail-panel"
+            aria-labelledby="job-search-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="job-search-heading">
+                    Job search
+                </h2>
+
+                <span class="section-note">
+                    Up to 50 matching jobs
+                </span>
+
+            </div>
+
+            <form
+                id="job-filter-form"
+                class="management-form"
+            >
+
+                <div class="inline-form">
+
+                    <div class="form-field">
+
+                        <label for="job-status-filter">
+                            Job status
+                        </label>
+
+                        <select id="job-status-filter">
+
+                            <option value="">
+                                All statuses
+                            </option>
+
+                            <option value="PENDING">
+                                PENDING
+                            </option>
+
+                            <option value="RUNNING">
+                                RUNNING
+                            </option>
+
+                            <option value="DONE">
+                                DONE
+                            </option>
+
+                            <option value="FAILED">
+                                FAILED
+                            </option>
+
+                        </select>
+
+                    </div>
+
+                    <button
+                        id="load-jobs-button"
+                        class="button"
+                        type="submit"
+                    >
+                        Load jobs
+                    </button>
+
+                </div>
+
+            </form>
+
+            <p
+                id="job-filter-message"
+                class="operation-message"
+                role="status"
+                hidden
+            ></p>
+
+            <div
+                class="table-wrapper"
+                tabindex="0"
+                role="region"
+                aria-label="Job search results"
+            >
+
+                <table class="data-table">
+
+                    <thead>
+
+                        <tr>
+                            <th scope="col">Job ID</th>
+                            <th scope="col">Task type</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">Attempts</th>
+                            <th scope="col">Created at</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="job-search-table-body">
+
+                        <tr>
+                            <td
+                                colspan="5"
+                                class="empty-state"
+                            >
+                                Select a status and load jobs.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+
+
+        <!-- Individual job inspection -->
+
+        <section
+            id="job-inspection-panel"
+            class="detail-panel"
+            aria-labelledby="job-inspection-heading"
+        >
+
+            <div class="section-header">
+                <h2 id="job-inspection-heading">
+                    Job inspection
+                </h2>
+            </div>
+
+            <form
+                id="job-inspection-form"
+                class="management-form"
+            >
+
+                <div class="inline-form">
+
+                    <div class="form-field">
+
+                        <label for="inspection-job-id">
+                            Job UUID
+                        </label>
+
+                        <input
+                            id="inspection-job-id"
+                            type="text"
+                            placeholder="Enter a job UUID"
+                            spellcheck="false"
+                            autocomplete="off"
+                            required
+                        >
+
+                    </div>
+
+                    <button
+                        id="inspect-job-button"
+                        class="button"
+                        type="submit"
+                    >
+                        Inspect job
+                    </button>
+
+                </div>
+
+            </form>
+
+            <p
+                id="inspection-message"
+                class="operation-message"
+                role="status"
+                hidden
+            ></p>
+
+            <div id="inspection-details" hidden>
+
+                <div
+                    id="inspection-summary"
+                    class="inspection-summary"
+                ></div>
+
+                <div class="inspection-grid">
+
+                    <div class="json-panel">
+
+                        <h3>Task payload</h3>
+
+                        <pre id="inspection-payload"></pre>
+
+                    </div>
+
+                    <div class="json-panel">
+
+                        <h3>Task result</h3>
+
+                        <pre id="inspection-result"></pre>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- Dead Letter Queue administration -->
+
+        <section
+            class="detail-panel"
+            aria-labelledby="dlq-heading"
+        >
+
+            <div class="section-header">
+
+                <h2 id="dlq-heading">
+                    Dead Letter Queue administration
+                </h2>
+
+            </div>
+
+            <form
+                id="dlq-access-form"
+                class="management-form"
+            >
+
+                <div class="form-field">
+
+                    <label for="dlq-admin-token">
+                        Administrative token
+                    </label>
+
+                    <input
+                        id="dlq-admin-token"
+                        type="password"
+                        placeholder="Enter your DLQ admin token"
+                        autocomplete="off"
+                        spellcheck="false"
+                        required
+                    >
+
+                </div>
+
+                <div class="form-actions">
+
+                    <button
+                        id="load-dlq-button"
+                        class="button"
+                        type="submit"
+                    >
+                        Load dead-letter jobs
+                    </button>
+
+                    <button
+                        id="lock-dlq-button"
+                        class="button"
+                        type="button"
+                    >
+                        Clear access
+                    </button>
+
+                </div>
+
+            </form>
+
+            <p
+                id="dlq-message"
+                class="operation-message"
+                role="status"
+                hidden
+            ></p>
+
+            <div
+                class="table-wrapper"
+                tabindex="0"
+                role="region"
+                aria-label="Dead Letter Queue jobs"
+            >
+
+                <table class="data-table">
+
+                    <thead>
+
+                        <tr>
+                            <th scope="col">Job ID</th>
+                            <th scope="col">Task type</th>
+                            <th scope="col">Attempts</th>
+                            <th scope="col">Failure reason</th>
+                            <th scope="col">Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="dlq-table-body">
+
+                        <tr>
+                            <td
+                                colspan="5"
+                                class="empty-state"
+                            >
+                                Enter the administrative token.
+                            </td>
+                        </tr>
+
+                    </tbody>
+
+                </table>
+
+            </div>
+
+        </section>
+        
 
         <footer class="dashboard-footer">
 

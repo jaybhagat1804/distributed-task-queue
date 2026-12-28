@@ -514,7 +514,7 @@ export function renderRecentJobsTable(
 
         appendTableCell(
             row,
-            job.id,
+            createInspectButton(job.id),
             "identifier"
         );
 
@@ -549,5 +549,258 @@ export function renderRecentJobsTable(
     tableBody.replaceChildren(
         fragment
     );
+
+}
+
+export function createInspectButton(
+    jobId
+) {
+
+    const button = document.createElement(
+        "button"
+    );
+
+    button.type = "button";
+
+    button.className = "job-link";
+
+    button.dataset.inspectJob = jobId;
+
+    button.textContent = jobId;
+
+    return button;
+
+}
+
+
+function createRedriveButton(
+    jobId
+) {
+
+    const button = document.createElement(
+        "button"
+    );
+
+    button.type = "button";
+
+    button.className = (
+        "button button-danger button-small"
+    );
+
+    button.dataset.redriveJob = jobId;
+
+    button.textContent = "Redrive";
+
+    return button;
+
+}
+
+
+export function renderDeadLetterTable(
+    tableBody,
+    jobs
+) {
+
+    if (!Array.isArray(jobs)) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "Enter the administrative token and load jobs."
+        );
+
+        return;
+
+    }
+
+    if (jobs.length === 0) {
+
+        renderEmptyTable(
+            tableBody,
+            5,
+            "The Dead Letter Queue is empty."
+        );
+
+        return;
+
+    }
+
+    const fragment = document.createDocumentFragment();
+
+    for (const job of jobs) {
+
+        const row = document.createElement(
+            "tr"
+        );
+
+        appendTableCell(
+            row,
+            createInspectButton(job.id),
+            "identifier"
+        );
+
+        appendTableCell(
+            row,
+            job.type
+        );
+
+        appendTableCell(
+            row,
+            `${job.attempts}/${job.max_attempts}`
+        );
+
+        appendTableCell(
+            row,
+            job.error ?? "Not available",
+            "failure-reason"
+        );
+
+        appendTableCell(
+            row,
+            createRedriveButton(job.id)
+        );
+
+        fragment.append(row);
+
+    }
+
+    tableBody.replaceChildren(
+        fragment
+    );
+
+}
+
+
+function createInspectionField(
+    label,
+    value
+) {
+
+    const field = document.createElement(
+        "div"
+    );
+
+    field.className = "inspection-field";
+
+
+    const labelElement = document.createElement(
+        "p"
+    );
+
+    labelElement.className = "inspection-label";
+
+    labelElement.textContent = label;
+
+
+    const valueElement = document.createElement(
+        "div"
+    );
+
+    valueElement.className = "inspection-value";
+
+    if (value instanceof Node) {
+
+        valueElement.append(value);
+
+    } else {
+
+        valueElement.textContent = String(
+            value ?? "Not available"
+        );
+
+    }
+
+    field.append(
+        labelElement,
+        valueElement
+    );
+
+    return field;
+
+}
+
+
+export function renderJobInspection(
+    summaryContainer,
+    payloadContainer,
+    resultContainer,
+    job
+) {
+
+    const fields = [
+
+        ["Job ID", job.id],
+
+        ["Task type", job.type],
+
+        [
+            "Status",
+            createStatusBadge(job.status)
+        ],
+
+        [
+            "Attempts",
+            `${job.attempts}/${job.max_attempts}`
+        ],
+
+        [
+            "Created at",
+            formatTimestamp(job.created_at)
+        ],
+
+        [
+            "Started at",
+            formatTimestamp(job.started_at)
+        ],
+
+        [
+            "Completed at",
+            formatTimestamp(job.completed_at)
+        ]
+
+    ];
+
+    const fragment = document.createDocumentFragment();
+
+    for (const [label, value] of fields) {
+
+        fragment.append(
+            createInspectionField(
+                label,
+                value
+            )
+        );
+
+    }
+
+    summaryContainer.replaceChildren(
+        fragment
+    );
+
+    payloadContainer.textContent = (
+        JSON.stringify(
+            job.data,
+            null,
+            4
+        ) ?? "Not available"
+    );
+
+    if (job.status === "DONE") {
+
+        resultContainer.textContent = (
+            JSON.stringify(
+                job.result,
+                null,
+                4
+            ) ?? "Not available"
+        );
+
+    } else {
+
+        resultContainer.textContent = (
+            "No successful result available."
+        );
+
+    }
 
 }

@@ -15,6 +15,9 @@ import {
     renderRecentJobsTable
 } from "./components.js";
 
+import {
+    initializeManagement
+} from "./management.js";
 
 const RECENT_JOBS_LIMIT = 20;
 
@@ -105,7 +108,9 @@ const state = {
 
     recentJobs: null,
 
-    refreshTimerId: null
+    refreshTimerId: null,
+
+    refreshRequested: false
 
 };
 
@@ -465,6 +470,19 @@ function scheduleNextRefresh() {
 
 }
 
+function requestMonitoringRefresh() {
+
+    if (state.loading) {
+
+        state.refreshRequested = true;
+
+        return;
+
+    }
+
+    void refreshDashboard();
+
+}
 
 async function refreshDashboard() {
 
@@ -592,7 +610,17 @@ async function refreshDashboard() {
 
         setLoading(false);
 
-        scheduleNextRefresh();
+        if (state.refreshRequested) {
+
+            state.refreshRequested = false;
+
+            void refreshDashboard();
+
+        } else {
+
+            scheduleNextRefresh();
+
+        }
 
     }
 
@@ -664,6 +692,12 @@ function initializeDashboard() {
     document.addEventListener(
         "visibilitychange",
         handleVisibilityChange
+    );
+
+    initializeManagement(
+        {
+            onJobChanged: requestMonitoringRefresh
+        }
     );
 
     void refreshDashboard();

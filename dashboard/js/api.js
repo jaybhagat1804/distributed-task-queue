@@ -1,7 +1,29 @@
 const REQUEST_TIMEOUT_MS = 10000;
 
 
-async function requestJson(path) {
+export class ApiError extends Error {
+
+    constructor(message, status = null) {
+
+        super(message);
+
+        this.name = "ApiError";
+
+        this.status = status;
+
+    }
+
+}
+
+
+async function requestJson(
+    path,
+    {
+        method = "GET",
+        body,
+        headers = {}
+    } = {}
+) {
 
     const controller = new AbortController();
 
@@ -10,28 +32,47 @@ async function requestJson(path) {
         REQUEST_TIMEOUT_MS
     );
 
+    const requestHeaders = {
+        Accept: "application/json",
+        ...headers
+    };
+
+    const options = {
+
+        method,
+
+        headers: requestHeaders,
+
+        cache: "no-store",
+
+        signal: controller.signal
+
+    };
+
+    if (body !== undefined) {
+
+        requestHeaders["Content-Type"] = (
+            "application/json"
+        );
+
+        options.body = JSON.stringify(
+            body
+        );
+
+    }
+
     try {
 
         const response = await fetch(
             path,
-            {
-                method: "GET",
-
-                headers: {
-                    Accept: "application/json"
-                },
-
-                cache: "no-store",
-
-                signal: controller.signal
-            }
+            options
         );
 
         if (!response.ok) {
 
-            throw new Error(
-                `Request to ${path} failed ` +
-                `with HTTP ${response.status}.`
+            throw new ApiError(
+                `Request failed with HTTP ${response.status}.`,
+                response.status
             );
 
         }
@@ -42,8 +83,16 @@ async function requestJson(path) {
 
         if (error.name === "AbortError") {
 
-            throw new Error(
-                `Request to ${path} timed out.`
+            throw new ApiError(
+                "Request timed out."
+            );
+
+        }
+
+        if (error instanceof TypeError) {
+
+            throw new ApiError(
+                "Unable to communicate with the backend."
             );
 
         }
@@ -59,6 +108,8 @@ async function requestJson(path) {
 }
 
 
+/* Monitoring APIs */
+
 export function getReadiness() {
 
     return requestJson("/ready");
@@ -68,16 +119,21 @@ export function getReadiness() {
 
 export function getMonitoringStats() {
 
-    return requestJson("/monitoring/stats");
+    return requestJson(
+        "/monitoring/stats"
+    );
 
 }
 
 
 export function getWorkerMonitoring() {
 
-    return requestJson("/monitoring/workers");
+    return requestJson(
+        "/monitoring/workers"
+    );
 
 }
+
 
 export function getRecentJobs(
     limit = 20
@@ -91,6 +147,98 @@ export function getRecentJobs(
 
     return requestJson(
         `/monitoring/jobs?${params.toString()}`
+    );
+
+}
+
+
+/* Job management APIs */
+
+export function submitJob(
+    type,
+    data
+) {
+
+    return requestJson(
+        "/jobs",
+        {
+            method: "POST",
+            body: {
+                type,
+                data
+            }
+        }
+    );
+
+}
+
+
+export function getJobs(
+    status = ""
+) {
+
+    if (!status) {
+
+        return requestJson("/jobs");
+
+    }
+
+    const params = new URLSearchParams(
+        {
+            status
+        }
+    );
+
+    return requestJson(
+        `/jobs?${params.toString()}`
+    );
+
+}
+
+
+export function getJob(
+    jobId
+) {
+
+    return requestJson(
+        `/jobs/${encodeURIComponent(jobId)}`
+    );
+
+}
+
+
+/* Dead Letter Queue administration */
+
+export function getDeadLetterJobs(
+    adminToken
+) {
+
+    return requestJson(
+        "/dlq",
+        {
+            headers: {
+                "X-DTQ-Admin-Token": adminToken
+            }
+        }
+    );
+
+}
+
+
+export function redriveJob(
+    jobId,
+    adminToken
+) {
+
+    return requestJson(
+        `/dlq/${encodeURIComponent(jobId)}/redrive`,
+        {
+            method: "POST",
+
+            headers: {
+                "X-DTQ-Admin-Token": adminToken
+            }
+        }
     );
 
 }
