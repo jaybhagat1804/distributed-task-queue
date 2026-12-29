@@ -27,3 +27,4 @@ playwright==1.66.1
 pytest-playwright==0.10.0
 coverage==7.18.1
 pytest-cov==7.1.0
+httpx2==2.18.4

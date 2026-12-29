@@ -42,3 +42,6 @@ playwright/.cache/
 htmlcov/
 coverage.json
 coverage.xml
+
+# Generated project validation reports
+/artifacts/validation/
