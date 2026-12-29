@@ -362,3 +362,334 @@ def managed_service_process():
                         )
 
     return launch
+
+@pytest.fixture
+def assert_queue_invariants(redis_db):
+
+    """Verify Redis queue and job-record consistency."""
+
+    from common.constants import (
+        KEY_PREFIX,
+        PENDING_QUEUE_KEY,
+        PROCESSING_QUEUE_KEY,
+        DELAYED_QUEUE_KEY,
+        DEAD_LETTER_QUEUE_KEY,
+        REDRIVEN_JOBS_KEY,
+        JOBS_INDEX_KEY,
+        REGISTERED_WORKERS_KEY,
+        JobStatus,
+        job_key,
+    )
+
+    from common.queue import TaskQueue
+
+    queue = TaskQueue(redis_db)
+
+    def check():
+
+        # ==========================================
+        # 1. Retrieve Redis data structures
+        # ==========================================
+
+        indexed_ids = set(
+            redis_db.smembers(
+                JOBS_INDEX_KEY
+            )
+        )
+
+        ready_ids = redis_db.lrange(
+            PENDING_QUEUE_KEY,
+            0,
+            -1,
+        )
+
+        processing_ids = redis_db.lrange(
+            PROCESSING_QUEUE_KEY,
+            0,
+            -1,
+        )
+
+        delayed_ids = set(
+            redis_db.zrange(
+                DELAYED_QUEUE_KEY,
+                0,
+                -1,
+            )
+        )
+
+        dead_letter_ids = set(
+            redis_db.smembers(
+                DEAD_LETTER_QUEUE_KEY
+            )
+        )
+
+        redriven_jobs = redis_db.hgetall(
+            REDRIVEN_JOBS_KEY
+        )
+
+        registered_workers = set(
+            redis_db.smembers(
+                REGISTERED_WORKERS_KEY
+            )
+        )
+
+        ready_set = set(ready_ids)
+
+        processing_set = set(
+            processing_ids
+        )
+
+        # ==========================================
+        # 2. Detect duplicate queue entries
+        # ==========================================
+
+        assert len(ready_ids) == len(
+            ready_set
+        ), "Duplicate entries in ready queue."
+
+        assert len(processing_ids) == len(
+            processing_set
+        ), "Duplicate entries in processing queue."
+
+        # ==========================================
+        # 3. Verify exclusive queue membership
+        # ==========================================
+
+        memberships = [
+            ready_set,
+            processing_set,
+            delayed_ids,
+            dead_letter_ids,
+        ]
+
+        all_queued_ids = set().union(
+            *memberships
+        )
+
+        total_queue_entries = sum(
+            len(membership)
+            for membership in memberships
+        )
+
+        assert total_queue_entries == len(
+            all_queued_ids
+        ), "A job exists in multiple queues."
+
+        assert all_queued_ids <= indexed_ids, (
+            "A queue contains an unindexed job."
+        )
+
+        # ==========================================
+        # 4. Verify index-to-record consistency
+        # ==========================================
+
+        expected_record_keys = {
+            job_key(job_id)
+            for job_id in indexed_ids
+        }
+
+        actual_record_keys = set(
+            redis_db.scan_iter(
+                match=f"{KEY_PREFIX}:job:*"
+            )
+        )
+
+        assert (
+            actual_record_keys
+            == expected_record_keys
+        ), (
+            "Job index and Redis job records differ. "
+            f"Missing records: "
+            f"{expected_record_keys - actual_record_keys}. "
+            f"Unindexed records: "
+            f"{actual_record_keys - expected_record_keys}."
+        )
+
+        # ==========================================
+        # 5. Verify each individual job
+        # ==========================================
+
+        jobs = {}
+
+        expected_counts = {
+            "pending": 0,
+            "running": 0,
+            "done": 0,
+            "failed": 0,
+            "total": len(indexed_ids),
+        }
+
+        failed_ids = set()
+
+        for job_id in indexed_ids:
+
+            job = queue.get_job(
+                job_id
+            )
+
+            assert job is not None, (
+                f"Missing job record: {job_id}"
+            )
+
+            assert str(job.id) == job_id
+
+            jobs[job_id] = job
+
+            assert (
+                0 <= job.attempts
+                <= job.max_attempts
+            ), (
+                f"Invalid retry attempts for {job_id}."
+            )
+
+            if job.status == JobStatus.PENDING:
+
+                expected_counts["pending"] += 1
+
+                assert (
+                    (job_id in ready_set)
+                    != (job_id in delayed_ids)
+                ), (
+                    f"Pending job {job_id} must belong "
+                    "to exactly one waiting queue."
+                )
+
+                assert job.worker_id is None
+
+                assert job.claim_token is None
+
+                assert job.attempts < job.max_attempts
+
+                assert job.started_at is None
+
+                assert job.completed_at is None
+
+            elif job.status == JobStatus.RUNNING:
+
+                expected_counts["running"] += 1
+
+                assert job_id in processing_set
+
+                assert job.worker_id is not None
+
+                assert job.claim_token is not None
+
+                assert str(job.worker_id) in (
+                    registered_workers
+                )
+
+                assert job.attempts >= 1
+
+                assert job.started_at is not None
+
+                assert job.completed_at is None
+
+            elif job.status == JobStatus.DONE:
+
+                expected_counts["done"] += 1
+
+                assert job_id not in all_queued_ids
+
+                assert job.worker_id is None
+
+                assert job.claim_token is None
+
+                assert job.completed_at is not None
+
+                assert job.error is None
+
+            elif job.status == JobStatus.FAILED:
+
+                expected_counts["failed"] += 1
+
+                failed_ids.add(job_id)
+
+                assert job_id not in ready_set
+
+                assert job_id not in processing_set
+
+                assert job_id not in delayed_ids
+
+                assert job.worker_id is None
+
+                assert job.claim_token is None
+
+                assert job.attempts == job.max_attempts
+
+                assert job.completed_at is not None
+
+                assert job.error is not None
+
+            else:
+
+                pytest.fail(
+                    f"Unknown job status: {job.status}"
+                )
+
+        # ==========================================
+        # 6. Verify dead-letter consistency
+        # ==========================================
+
+        redriven_source_ids = set(
+            redriven_jobs.keys()
+        )
+
+        replacement_ids = set(
+            redriven_jobs.values()
+        )
+
+        assert redriven_source_ids <= failed_ids
+
+        assert replacement_ids <= indexed_ids
+
+        assert len(replacement_ids) == len(
+            redriven_jobs
+        )
+
+        assert dead_letter_ids == (
+            failed_ids - redriven_source_ids
+        ), "Dead-letter membership is inconsistent."
+
+        # ==========================================
+        # 7. Verify redrive mappings
+        # ==========================================
+
+        for source_id, replacement_id in (
+            redriven_jobs.items()
+        ):
+
+            assert source_id != replacement_id
+
+            source = jobs[source_id]
+
+            replacement = jobs[replacement_id]
+
+            assert source.status == JobStatus.FAILED
+
+            assert source.type == replacement.type
+
+            assert source.data == replacement.data
+
+            assert (
+                source.max_attempts
+                == replacement.max_attempts
+            )
+
+            assert (
+                replacement.created_at
+                >= source.created_at
+            )
+
+        # ==========================================
+        # 8. Cross-check statistics
+        # ==========================================
+
+        actual_counts = queue.get_stats()
+
+        assert actual_counts == expected_counts, (
+            "Job statistics do not match Redis job records."
+        )
+
+        return jobs
+
+    return check
