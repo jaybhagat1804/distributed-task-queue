@@ -19,6 +19,7 @@ from api.routes.stats import router as stats_router
 from api.exceptions import register_exception_handlers
 from api.routes.dlq import router as dlq_router
 from api.routes.monitoring import router as monitoring_router
+from api.security import SecurityMiddleware
 
 DASHBOARD_DIR = (
     Path(__file__).resolve().parents[1]
@@ -61,6 +62,10 @@ app = FastAPI(
     description="REST API for managing distributed background tasks.",
     version="1.0.0",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    SecurityMiddleware
 )
 
 register_exception_handlers(app)
