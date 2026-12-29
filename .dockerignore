@@ -1,0 +1,51 @@
+# Version control
+.git/
+.gitignore
+.github/
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python generated files
+__pycache__/
+**/__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environment variables and secrets
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Testing and coverage reports
+tests/
+.pytest_cache/
+.coverage
+.coverage.*
+.coveragerc
+coverage.json
+htmlcov/
+artifacts/
+test-results/
+playwright-report/
+
+# Development scripts and dependencies
+scripts/
+requirements-dev.txt
+
+# IDE configuration
+.vscode/
+.idea/
+
+# Logs and temporary files
+*.log
+*.tmp
+*.swp
+
+# Documentation
+README.md
+docs/
