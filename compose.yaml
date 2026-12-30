@@ -42,6 +42,10 @@ x-app-service: &app-service
 
   init: true
 
+  restart: unless-stopped
+
+  stop_grace_period: 30s
+
   environment: *app-environment
 
   depends_on:
@@ -67,15 +71,23 @@ services:
 
     pull_policy: missing
 
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+
     command:
       - redis-server
+      - --dir
+      - /data
       - --save
       - ""
       - --appendonly
-      - "no"
+      - "yes"
+      - --appendfsync
+      - everysec
 
-    tmpfs:
-      - /data
+    volumes:
+      - redis-data:/data
 
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -167,3 +179,12 @@ networks:
 
   dtq-network:
     driver: bridge
+  
+# ============================================================
+# Persistent storage
+# ============================================================
+
+volumes:
+
+  redis-data:
+    driver: local
