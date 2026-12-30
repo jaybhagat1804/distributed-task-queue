@@ -1,0 +1,169 @@
+
+name: distributed-task-queue
+
+# ============================================================
+# Shared application environment
+# ============================================================
+
+x-app-environment: &app-environment
+  DTQ_REDIS_URL: "redis://redis:6379/0"
+
+  DTQ_REDIS_MAX_CONNECTIONS: "${DTQ_REDIS_MAX_CONNECTIONS:-16}"
+
+  DTQ_MAX_ATTEMPTS: "${DTQ_MAX_ATTEMPTS:-3}"
+
+  DTQ_WORKER_POLL_INTERVAL_SECONDS: "${DTQ_WORKER_POLL_INTERVAL_SECONDS:-0.5}"
+
+  DTQ_HEARTBEAT_INTERVAL_SECONDS: "${DTQ_HEARTBEAT_INTERVAL_SECONDS:-3}"
+
+  DTQ_HEARTBEAT_TTL_SECONDS: "${DTQ_HEARTBEAT_TTL_SECONDS:-10}"
+
+  DTQ_REAPER_INTERVAL_SECONDS: "${DTQ_REAPER_INTERVAL_SECONDS:-2}"
+
+  DTQ_RETRY_BASE_DELAY_SECONDS: "${DTQ_RETRY_BASE_DELAY_SECONDS:-2}"
+
+  DTQ_RETRY_BACKOFF_MULTIPLIER: "${DTQ_RETRY_BACKOFF_MULTIPLIER:-2}"
+
+  DTQ_RETRY_MAX_DELAY_SECONDS: "${DTQ_RETRY_MAX_DELAY_SECONDS:-60}"
+
+  DTQ_SCHEDULER_INTERVAL_SECONDS: "${DTQ_SCHEDULER_INTERVAL_SECONDS:-0.5}"
+
+  DTQ_SCHEDULER_BATCH_SIZE: "${DTQ_SCHEDULER_BATCH_SIZE:-100}"
+
+
+# ============================================================
+# Shared application service configuration
+# ============================================================
+
+x-app-service: &app-service
+  image: distributed-task-queue:local
+
+  pull_policy: never
+
+  init: true
+
+  environment: *app-environment
+
+  depends_on:
+    redis:
+      condition: service_healthy
+
+  networks:
+    - dtq-network
+
+
+# ============================================================
+# Services
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # Redis
+  # ----------------------------------------------------------
+
+  redis:
+    image: redis:7.4-alpine
+
+    pull_policy: missing
+
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+
+    tmpfs:
+      - /data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+      start_period: 5s
+
+    networks:
+      - dtq-network
+
+
+  # ----------------------------------------------------------
+  # FastAPI
+  # ----------------------------------------------------------
+
+  api:
+    <<: *app-service
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    environment:
+      <<: *app-environment
+
+      DTQ_DLQ_ADMIN_TOKEN: "${DTQ_DLQ_ADMIN_TOKEN:-}"
+
+    ports:
+      - "127.0.0.1:8001:8000"
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"
+
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 10s
+
+
+  # ----------------------------------------------------------
+  # Worker
+  # ----------------------------------------------------------
+
+  worker:
+    <<: *app-service
+
+    command:
+      - python
+      - -m
+      - worker.main
+
+
+  # ----------------------------------------------------------
+  # Scheduler
+  # ----------------------------------------------------------
+
+  scheduler:
+    <<: *app-service
+
+    command:
+      - python
+      - -m
+      - scheduler.main
+
+
+  # ----------------------------------------------------------
+  # Reaper
+  # ----------------------------------------------------------
+
+  reaper:
+    <<: *app-service
+
+    command:
+      - python
+      - -m
+      - reaper.main
+
+
+# ============================================================
+# Networks
+# ============================================================
+
+networks:
+
+  dtq-network:
+    driver: bridge
