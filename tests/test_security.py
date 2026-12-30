@@ -762,3 +762,195 @@ def test_unauthorized_redrive_preserves_queue_state(
     ).status == JobStatus.FAILED
 
     assert_queue_invariants()
+
+def run_asgi_middleware(
+    middleware,
+    scope,
+    receive,
+    send,
+):
+
+    def execute():
+
+        asyncio.run(
+            middleware(
+                scope,
+                receive,
+                send,
+            )
+        )
+
+    with ThreadPoolExecutor(
+        max_workers=1
+    ) as executor:
+
+        executor.submit(
+            execute
+        ).result(timeout=10)
+
+
+# ============================================================
+# Test 24: Invalid middleware body size configuration
+# ============================================================
+
+
+def test_invalid_middleware_body_limit():
+
+    async def downstream_app(
+        scope,
+        receive,
+        send,
+    ):
+
+        pass
+
+    with pytest.raises(
+        ValueError,
+        match="Maximum request body size must be positive",
+    ):
+
+        SecurityMiddleware(
+            downstream_app,
+            max_body_bytes=0,
+        )
+
+
+# ============================================================
+# Test 25: Client disconnects before submitting complete body
+# ============================================================
+
+
+def test_client_disconnect_during_request_body():
+
+    incoming_messages = iter(
+        [
+            {
+                "type": "http.request",
+                "body": b"1234",
+                "more_body": True,
+            },
+            {
+                "type": "http.disconnect",
+            },
+        ]
+    )
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/jobs",
+        "headers": [],
+    }
+
+    async def receive():
+
+        return next(
+            incoming_messages
+        )
+
+    async def send(message):
+
+        pytest.fail(
+            "Middleware must not send a response "
+            "after client disconnection."
+        )
+
+    async def downstream_app(
+        scope,
+        receive,
+        send,
+    ):
+
+        pytest.fail(
+            "Disconnected request must not reach "
+            "the downstream application."
+        )
+
+    middleware = SecurityMiddleware(
+        downstream_app,
+        max_body_bytes=8,
+    )
+
+    run_asgi_middleware(
+        middleware,
+        scope,
+        receive,
+        send,
+    )
+
+
+# ============================================================
+# Test 26: Forward ASGI events after request body replay
+# ============================================================
+
+
+def test_replay_receive_forwards_subsequent_events():
+
+    incoming_messages = iter(
+        [
+            {
+                "type": "http.request",
+                "body": b"1234",
+                "more_body": False,
+            },
+            {
+                "type": "http.disconnect",
+            },
+        ]
+    )
+
+    received_messages = []
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/jobs",
+        "headers": [],
+    }
+
+    async def receive():
+
+        return next(
+            incoming_messages
+        )
+
+    async def send(message):
+
+        pass
+
+    async def downstream_app(
+        scope,
+        receive,
+        send,
+    ):
+
+        received_messages.append(
+            await receive()
+        )
+
+        received_messages.append(
+            await receive()
+        )
+
+    middleware = SecurityMiddleware(
+        downstream_app,
+        max_body_bytes=8,
+    )
+
+    run_asgi_middleware(
+        middleware,
+        scope,
+        receive,
+        send,
+    )
+
+    assert received_messages == [
+        {
+            "type": "http.request",
+            "body": b"1234",
+            "more_body": False,
+        },
+        {
+            "type": "http.disconnect",
+        },
+    ]

@@ -25,7 +25,7 @@ MIN_BRANCH_COVERAGE: Final[float] = 80.0
 
 MIN_OVERALL_COVERAGE: Final[float] = 90.0
 
-MIN_TEST_COUNT: Final[int] = 316
+MIN_TEST_COUNT: Final[int] = 319
 
 
 def print_section(
