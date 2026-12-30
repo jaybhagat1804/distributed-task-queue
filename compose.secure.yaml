@@ -1,0 +1,292 @@
+
+name: distributed-task-queue-secure
+
+# ============================================================
+# Shared application environment
+# ============================================================
+
+x-app-environment: &app-environment
+
+  DTQ_SECRETS_DIR: "/run/secrets"
+
+  DTQ_REDIS_MAX_CONNECTIONS: "${DTQ_REDIS_MAX_CONNECTIONS:-16}"
+
+  DTQ_MAX_ATTEMPTS: "${DTQ_MAX_ATTEMPTS:-3}"
+
+  DTQ_WORKER_POLL_INTERVAL_SECONDS: "${DTQ_WORKER_POLL_INTERVAL_SECONDS:-0.5}"
+
+  DTQ_HEARTBEAT_INTERVAL_SECONDS: "${DTQ_HEARTBEAT_INTERVAL_SECONDS:-3}"
+
+  DTQ_HEARTBEAT_TTL_SECONDS: "${DTQ_HEARTBEAT_TTL_SECONDS:-10}"
+
+  DTQ_REAPER_INTERVAL_SECONDS: "${DTQ_REAPER_INTERVAL_SECONDS:-2}"
+
+  DTQ_RETRY_BASE_DELAY_SECONDS: "${DTQ_RETRY_BASE_DELAY_SECONDS:-2}"
+
+  DTQ_RETRY_BACKOFF_MULTIPLIER: "${DTQ_RETRY_BACKOFF_MULTIPLIER:-2}"
+
+  DTQ_RETRY_MAX_DELAY_SECONDS: "${DTQ_RETRY_MAX_DELAY_SECONDS:-60}"
+
+  DTQ_SCHEDULER_INTERVAL_SECONDS: "${DTQ_SCHEDULER_INTERVAL_SECONDS:-0.5}"
+
+  DTQ_SCHEDULER_BATCH_SIZE: "${DTQ_SCHEDULER_BATCH_SIZE:-100}"
+
+
+# ============================================================
+# Shared hardened application configuration
+# ============================================================
+
+x-app-service: &app-service
+
+  image: distributed-task-queue:secure
+
+  pull_policy: never
+
+  init: true
+
+  restart: unless-stopped
+
+  stop_grace_period: 30s
+
+  user: "10001:10001"
+
+  read_only: true
+
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=16m
+
+  cap_drop:
+    - ALL
+
+  security_opt:
+    - no-new-privileges:true
+
+  pids_limit: 128
+
+  environment: *app-environment
+
+  secrets:
+    - redis_url
+
+  depends_on:
+    redis:
+      condition: service_healthy
+
+  networks:
+    - dtq-secure-network
+
+
+# ============================================================
+# Services
+# ============================================================
+
+services:
+
+  # ----------------------------------------------------------
+  # Authenticated Redis
+  # ----------------------------------------------------------
+
+  redis:
+
+    image: redis:7.4-alpine
+
+    pull_policy: missing
+
+    restart: unless-stopped
+
+    stop_grace_period: 30s
+
+    read_only: true
+
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+
+    security_opt:
+      - no-new-privileges:true
+
+    mem_limit: 768m
+
+    cpus: 1.0
+
+    pids_limit: 128
+
+    command:
+      - redis-server
+
+      - --dir
+      - /data
+
+      - --save
+      - ""
+
+      - --appendonly
+      - "yes"
+
+      - --appendfsync
+      - everysec
+
+      - --aclfile
+      - /run/secrets/redis_acl
+
+      - --maxmemory
+      - 256mb
+
+      - --maxmemory-policy
+      - noeviction
+
+    volumes:
+      - redis-data:/data
+
+    secrets:
+      - redis_acl
+      - redis_password
+
+    healthcheck:
+
+      test:
+        - CMD-SHELL
+        - 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli --user dtq ping | grep -qx PONG'
+
+      interval: 5s
+
+      timeout: 3s
+
+      retries: 15
+
+      start_period: 10s
+
+    networks:
+      - dtq-secure-network
+
+
+  # ----------------------------------------------------------
+  # FastAPI
+  # ----------------------------------------------------------
+
+  api:
+
+    <<: *app-service
+
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    mem_limit: 512m
+
+    cpus: 1.0
+
+    secrets:
+      - redis_url
+      - dlq_admin_token
+
+    ports:
+      - "127.0.0.1:8002:8000"
+
+    healthcheck:
+
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"
+
+      interval: 5s
+
+      timeout: 3s
+
+      retries: 10
+
+      start_period: 10s
+
+
+  # ----------------------------------------------------------
+  # Worker
+  # ----------------------------------------------------------
+
+  worker:
+
+    <<: *app-service
+
+    mem_limit: 256m
+
+    cpus: 0.5
+
+    command:
+      - python
+      - -m
+      - worker.main
+
+
+  # ----------------------------------------------------------
+  # Scheduler
+  # ----------------------------------------------------------
+
+  scheduler:
+
+    <<: *app-service
+
+    mem_limit: 128m
+
+    cpus: 0.5
+
+    command:
+      - python
+      - -m
+      - scheduler.main
+
+
+  # ----------------------------------------------------------
+  # Reaper
+  # ----------------------------------------------------------
+
+  reaper:
+
+    <<: *app-service
+
+    mem_limit: 128m
+
+    cpus: 0.5
+
+    command:
+      - python
+      - -m
+      - reaper.main
+
+
+# ============================================================
+# Network
+# ============================================================
+
+networks:
+
+  dtq-secure-network:
+    driver: bridge
+
+
+# ============================================================
+# Persistent storage
+# ============================================================
+
+volumes:
+
+  redis-data:
+    driver: local
+
+
+# ============================================================
+# Deployment secrets
+# ============================================================
+
+secrets:
+
+  redis_password:
+    file: ./.deploy-secrets/redis_password
+
+  redis_url:
+    file: ./.deploy-secrets/redis_url
+
+  redis_acl:
+    file: ./.deploy-secrets/redis_acl
+
+  dlq_admin_token:
+    file: ./.deploy-secrets/dlq_admin_token

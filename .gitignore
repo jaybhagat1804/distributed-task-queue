@@ -45,3 +45,6 @@ coverage.xml
 
 # Generated project validation reports
 /artifacts/validation/
+
+# Local deployment credentials
+/.deploy-secrets/

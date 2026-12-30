@@ -1,3 +1,4 @@
+import os
 from pydantic import SecretStr
 from functools import lru_cache
 from pathlib import Path
@@ -112,4 +113,41 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+
+    secrets_directory = os.getenv(
+        "DTQ_SECRETS_DIR"
+    )
+
+    if secrets_directory:
+
+        directory = Path(
+            secrets_directory
+        )
+
+        redis_url_path = (
+            directory / "redis_url"
+        )
+
+        admin_token_path = (
+            directory / "dlq_admin_token"
+        )
+
+        redis_url = redis_url_path.read_text(
+            encoding="utf-8"
+        ).strip()
+
+        admin_token = (
+            admin_token_path.read_text(
+                encoding="utf-8"
+            ).strip()
+            if admin_token_path.is_file()
+            else None
+        )
+
+        return Settings(
+            _env_file=None,
+            redis_url=redis_url,
+            dlq_admin_token=admin_token,
+        )
+
     return Settings()

@@ -49,3 +49,6 @@ requirements-dev.txt
 # Documentation
 README.md
 docs/
+
+# Deployment secrets
+.deploy-secrets/
