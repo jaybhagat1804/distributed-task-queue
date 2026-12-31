@@ -1,0 +1,365 @@
+{
+    "generated_at": "2026-12-31T13:55:05.537198+00:00",
+    "matplotlib_version": "3.11.2",
+    "preliminary_baseline": {
+        "configuration": {
+            "workload": "closed-loop",
+            "task_type": "sleep",
+            "jobs": 200,
+            "warmup_jobs": 20,
+            "concurrency": 16,
+            "sleep_seconds": 0.1,
+            "poll_interval": 0.1,
+            "job_timeout": 120.0
+        },
+        "environment": {
+            "git_commit": "e267034b4fc55e3840b8ac0ba8906f3651c5048d",
+            "git_working_tree_dirty": true,
+            "compose_project": "dtq-benchmark-d0770a63e371",
+            "compose_file": "compose.yaml",
+            "worker_count": 1,
+            "host_platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+            "host_architecture": "x86_64",
+            "docker_cpu_count": 16,
+            "docker_memory_bytes": 8164073472,
+            "api_image": "distributed-task-queue:local",
+            "api_image_id": "sha256:3a40752bcc02303515255c2efbcaa550e923d45d17275d0286dcad6fd669a1c1",
+            "redis_version": "Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=97c9b7ac751c8f00",
+            "container_python_version": "Python 3.14.11"
+        },
+        "summary": {
+            "total_jobs": 200,
+            "accepted_jobs": 200,
+            "successful_jobs": 200,
+            "failed_jobs": 0,
+            "success_rate_percent": 100.0,
+            "elapsed_seconds": 21.116,
+            "submission_rate_jobs_per_sec": 9.472,
+            "completion_throughput_jobs_per_sec": 9.472,
+            "total_poll_requests": 3186,
+            "submission_latency": {
+                "count": 200,
+                "min_ms": 3.302,
+                "max_ms": 55.259,
+                "mean_ms": 10.674,
+                "p50_ms": 7.216,
+                "p95_ms": 37.281,
+                "p99_ms": 48.201
+            },
+            "end_to_end_latency": {
+                "count": 200,
+                "min_ms": 573.063,
+                "max_ms": 2131.209,
+                "mean_ms": 1626.199,
+                "p50_ms": 1629.498,
+                "p95_ms": 1730.074,
+                "p99_ms": 1926.415
+            },
+            "server_queue_wait_latency": {
+                "count": 200,
+                "min_ms": 436.856,
+                "max_ms": 1937.044,
+                "mean_ms": 1462.449,
+                "p50_ms": 1484.931,
+                "p95_ms": 1538.893,
+                "p99_ms": 1739.619
+            },
+            "server_execution_latency": {
+                "count": 200,
+                "min_ms": 100.858,
+                "max_ms": 103.896,
+                "mean_ms": 101.335,
+                "p50_ms": 101.256,
+                "p95_ms": 101.976,
+                "p99_ms": 102.268
+            }
+        }
+    },
+    "scalability": {
+        "configuration": {
+            "worker_counts": [
+                1,
+                2,
+                4,
+                8
+            ],
+            "repetitions": 3,
+            "jobs_per_run": 1000,
+            "warmup_jobs_per_run": 32,
+            "concurrency": 16,
+            "sleep_seconds": 0.1,
+            "poll_interval": 0.1,
+            "job_timeout": 120.0,
+            "cooldown_seconds": 3.0,
+            "planned_runs": 12,
+            "planned_measured_jobs": 12000,
+            "planned_warmup_jobs": 384
+        },
+        "environment": {
+            "git_commit": "6730cc2bbf051bd34128646d1da27cb8bb3edd9f",
+            "git_working_tree_dirty": false,
+            "compose_project": "dtq-benchmark-35315b5d98ac",
+            "compose_file": "compose.yaml",
+            "worker_count": 1,
+            "host_platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+            "host_architecture": "x86_64",
+            "docker_cpu_count": 16,
+            "docker_memory_bytes": 8164073472,
+            "api_image": "distributed-task-queue:local",
+            "api_image_id": "sha256:9999144717e33bf1bf986f9a1d037090581101464e179362bf7f6d53757190dc",
+            "redis_version": "Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=97c9b7ac751c8f00",
+            "container_python_version": "Python 3.14.11"
+        },
+        "results": [
+            {
+                "workers": 1,
+                "runs": 3,
+                "total_jobs": 3000,
+                "successful_jobs": 3000,
+                "success_rate_percent": 100.0,
+                "median_throughput_jobs_per_sec": 9.673,
+                "mean_throughput_jobs_per_sec": 9.658,
+                "min_throughput_jobs_per_sec": 9.618,
+                "max_throughput_jobs_per_sec": 9.682,
+                "throughput_stddev": 0.035,
+                "speedup": 1.0,
+                "scaling_efficiency_percent": 100.0,
+                "throughput_improvement_percent": 0.0,
+                "ideal_sleep_capacity_jobs_per_sec": 10.0,
+                "ideal_capacity_percent": 96.73,
+                "median_elapsed_seconds": 103.379,
+                "median_submission_mean_ms": 7.81,
+                "median_end_to_end_mean_ms": 1640.805,
+                "median_end_to_end_p50_ms": 1636.821,
+                "median_end_to_end_p95_ms": 1725.646,
+                "median_end_to_end_p99_ms": 1744.19,
+                "p95_latency_reduction_percent": 0.0,
+                "median_queue_wait_mean_ms": 1479.697,
+                "median_execution_mean_ms": 101.225
+            },
+            {
+                "workers": 2,
+                "runs": 3,
+                "total_jobs": 3000,
+                "successful_jobs": 3000,
+                "success_rate_percent": 100.0,
+                "median_throughput_jobs_per_sec": 19.215,
+                "mean_throughput_jobs_per_sec": 19.178,
+                "min_throughput_jobs_per_sec": 19.064,
+                "max_throughput_jobs_per_sec": 19.254,
+                "throughput_stddev": 0.1,
+                "speedup": 1.986,
+                "scaling_efficiency_percent": 99.323,
+                "throughput_improvement_percent": 98.646,
+                "ideal_sleep_capacity_jobs_per_sec": 20.0,
+                "ideal_capacity_percent": 96.075,
+                "median_elapsed_seconds": 52.044,
+                "median_submission_mean_ms": 10.892,
+                "median_end_to_end_mean_ms": 826.209,
+                "median_end_to_end_p50_ms": 827.306,
+                "median_end_to_end_p95_ms": 905.807,
+                "median_end_to_end_p99_ms": 937.616,
+                "p95_latency_reduction_percent": 47.509,
+                "median_queue_wait_mean_ms": 660.236,
+                "median_execution_mean_ms": 101.388
+            },
+            {
+                "workers": 4,
+                "runs": 3,
+                "total_jobs": 3000,
+                "successful_jobs": 3000,
+                "success_rate_percent": 100.0,
+                "median_throughput_jobs_per_sec": 38.063,
+                "mean_throughput_jobs_per_sec": 37.755,
+                "min_throughput_jobs_per_sec": 37.098,
+                "max_throughput_jobs_per_sec": 38.103,
+                "throughput_stddev": 0.569,
+                "speedup": 3.935,
+                "scaling_efficiency_percent": 98.374,
+                "throughput_improvement_percent": 293.497,
+                "ideal_sleep_capacity_jobs_per_sec": 40.0,
+                "ideal_capacity_percent": 95.157,
+                "median_elapsed_seconds": 26.272,
+                "median_submission_mean_ms": 12.124,
+                "median_end_to_end_mean_ms": 416.998,
+                "median_end_to_end_p50_ms": 430.998,
+                "median_end_to_end_p95_ms": 485.741,
+                "median_end_to_end_p99_ms": 684.933,
+                "p95_latency_reduction_percent": 71.852,
+                "median_queue_wait_mean_ms": 246.523,
+                "median_execution_mean_ms": 101.297
+            },
+            {
+                "workers": 8,
+                "runs": 3,
+                "total_jobs": 3000,
+                "successful_jobs": 3000,
+                "success_rate_percent": 100.0,
+                "median_throughput_jobs_per_sec": 58.07,
+                "mean_throughput_jobs_per_sec": 57.958,
+                "min_throughput_jobs_per_sec": 54.947,
+                "max_throughput_jobs_per_sec": 60.858,
+                "throughput_stddev": 2.957,
+                "speedup": 6.003,
+                "scaling_efficiency_percent": 75.041,
+                "throughput_improvement_percent": 500.331,
+                "ideal_sleep_capacity_jobs_per_sec": 80.0,
+                "ideal_capacity_percent": 72.588,
+                "median_elapsed_seconds": 17.221,
+                "median_submission_mean_ms": 19.115,
+                "median_end_to_end_mean_ms": 273.618,
+                "median_end_to_end_p50_ms": 259.602,
+                "median_end_to_end_p95_ms": 426.503,
+                "median_end_to_end_p99_ms": 576.012,
+                "p95_latency_reduction_percent": 75.284,
+                "median_queue_wait_mean_ms": 91.136,
+                "median_execution_mean_ms": 101.359
+            }
+        ],
+        "raw_sample_counts": {
+            "1": 3000,
+            "2": 3000,
+            "4": 3000,
+            "8": 3000
+        }
+    },
+    "fault_tolerance": {
+        "configuration": {
+            "trials": 5,
+            "sleep_seconds": 10.0,
+            "expected_attempts": 3,
+            "poll_interval": 0.1,
+            "recovery_timeout": 180.0,
+            "reuse_image": false
+        },
+        "environment": {
+            "git_commit": "f008832ef022a2621a91d0ce0d2bac9e9baddf85",
+            "git_working_tree_dirty": false,
+            "compose_project": "dtq-benchmark-f028ba03eed8",
+            "compose_file": "compose.yaml",
+            "worker_count": 1,
+            "host_platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+            "host_architecture": "x86_64",
+            "docker_cpu_count": 16,
+            "docker_memory_bytes": 8164073472,
+            "api_image": "distributed-task-queue:local",
+            "api_image_id": "sha256:a2d3d98b49bcb4b266fabae7ed61ec444dd24b690cecf648712bd31628902d4a",
+            "redis_version": "Redis server v=7.4.12 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=97c9b7ac751c8f00",
+            "container_python_version": "Python 3.14.11"
+        },
+        "fault_configuration": {
+            "heartbeat_interval_seconds": 3,
+            "heartbeat_ttl_seconds": 10,
+            "reaper_interval_seconds": 2,
+            "max_attempts": 3,
+            "retry_base_delay_seconds": 2,
+            "retry_backoff_multiplier": 2,
+            "retry_max_delay_seconds": 60,
+            "scheduler_interval_seconds": 0.5,
+            "scheduler_batch_size": 100
+        },
+        "summary": {
+            "crash_trials": 5,
+            "successful_recoveries": 5,
+            "recovery_success_rate_percent": 100.0,
+            "retry_trials": 5,
+            "successful_retry_validations": 5,
+            "retry_validation_success_rate_percent": 100.0,
+            "crash_recovery_metrics": {
+                "kill_command_ms": {
+                    "count": 5,
+                    "min_ms": 265.249,
+                    "max_ms": 315.881,
+                    "mean_ms": 285.537,
+                    "median_ms": 265.66
+                },
+                "heartbeat_expiration_ms": {
+                    "count": 5,
+                    "min_ms": 8200.637,
+                    "max_ms": 9616.36,
+                    "mean_ms": 8748.842,
+                    "median_ms": 8720.36
+                },
+                "job_recovery_ms": {
+                    "count": 5,
+                    "min_ms": 8200.637,
+                    "max_ms": 11490.71,
+                    "mean_ms": 9726.251,
+                    "median_ms": 9865.295
+                },
+                "heartbeat_to_pending_observed_ms": {
+                    "count": 5,
+                    "min_ms": 0.0,
+                    "max_ms": 1969.585,
+                    "mean_ms": 977.409,
+                    "median_ms": 1043.108
+                },
+                "replacement_start_to_claim_ms": {
+                    "count": 5,
+                    "min_ms": 2176.262,
+                    "max_ms": 3333.45,
+                    "mean_ms": 2975.916,
+                    "median_ms": 3190.056
+                },
+                "observed_reexecution_ms": {
+                    "count": 5,
+                    "min_ms": 9441.597,
+                    "max_ms": 10797.544,
+                    "mean_ms": 10044.463,
+                    "median_ms": 9726.243
+                },
+                "server_reexecution_ms": {
+                    "count": 5,
+                    "min_ms": 10001.289,
+                    "max_ms": 10001.922,
+                    "mean_ms": 10001.552,
+                    "median_ms": 10001.448
+                },
+                "crash_to_completion_ms": {
+                    "count": 5,
+                    "min_ms": 20965.069,
+                    "max_ms": 24550.46,
+                    "mean_ms": 22746.729,
+                    "median_ms": 22716.861
+                },
+                "submission_to_completion_ms": {
+                    "count": 5,
+                    "min_ms": 24273.664,
+                    "max_ms": 27703.832,
+                    "mean_ms": 26014.859,
+                    "median_ms": 25799.116
+                }
+            },
+            "retry_exhaustion_metrics": {
+                "count": 5,
+                "min_ms": 7799.352,
+                "max_ms": 8590.496,
+                "mean_ms": 8347.188,
+                "median_ms": 8541.029
+            },
+            "retry_wait_metrics": {
+                "attempt_1_to_2": {
+                    "count": 5,
+                    "min_ms": 2250.552,
+                    "max_ms": 2488.413,
+                    "mean_ms": 2359.835,
+                    "median_ms": 2351.604
+                },
+                "attempt_2_to_3": {
+                    "count": 5,
+                    "min_ms": 3782.42,
+                    "max_ms": 4831.548,
+                    "mean_ms": 4414.228,
+                    "median_ms": 4432.146
+                }
+            }
+        },
+        "final_queue_stats": {
+            "pending": 0,
+            "running": 0,
+            "done": 5,
+            "failed": 5,
+            "total": 10
+        }
+    }
+}
