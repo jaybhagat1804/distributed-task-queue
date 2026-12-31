@@ -48,3 +48,6 @@ coverage.xml
 
 # Local deployment credentials
 /.deploy-secrets/
+
+# Generated benchmark artifacts
+/artifacts/benchmarks/
