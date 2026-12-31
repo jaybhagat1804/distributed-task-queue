@@ -100,7 +100,7 @@ jobs:
 
     runs-on: ubuntu-24.04
 
-    timeout-minutes: 25
+    timeout-minutes: 40
 
     steps:
 
@@ -131,9 +131,10 @@ jobs:
         run: |
           docker compose -f compose.secure.yaml config --quiet
 
-      - name: Pull Redis image
+      - name: Pull Redis images
         run: |
           docker pull redis:7.4-alpine
+          docker pull redis:8.4-alpine
 
       - name: Build application image
         run: |
@@ -170,6 +171,10 @@ jobs:
       - name: Validate worker scaling and crash recovery
         run: |
           python scripts/validate_container_scaling.py
+
+      - name: Validate hardened deployment acceptance
+        run: |
+          python scripts/validate_secure_deployment.py
 
       - name: Export validated Docker image
         if: >-
