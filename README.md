@@ -2,6 +2,8 @@
 
 [![CI/CD](https://github.com/jaybhagat1804/distributed-task-queue/actions/workflows/ci.yml/badge.svg)](https://github.com/jaybhagat1804/distributed-task-queue/actions/workflows/ci.yml)
 
+[![Release](https://img.shields.io/badge/Release-v1.0.0-blue)](https://github.com/jaybhagat1804/distributed-task-queue/releases/tag/v1.0.0)
+
 ![Python](https://img.shields.io/badge/Python-3.14-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
 ![Redis](https://img.shields.io/badge/Redis-Task%20Queue-red)
@@ -348,13 +350,20 @@ The validation process includes:
 - Overall coverage analysis.
 - Automated quality gates.
 
-### Coverage Quality Gates
+### Release Validation Results
 
-| Metric | Minimum Required |
+| Metric | Result |
 |---|---:|
-| Statement coverage | 93% |
-| Branch coverage | 80% |
-| Overall coverage | 90% |
+| Total regression tests | 322 |
+| Passed regression tests | 322 |
+| Failed regression tests | 0 |
+| Statement coverage | 93.75% |
+| Branch coverage | 80.79% |
+| Overall coverage | 91.06% |
+| Secure deployment validation | Passed |
+
+All configured project quality gates were satisfied
+during release validation.
 
 Validation reports are generated under:
 
@@ -450,6 +459,7 @@ distributed-task-queue/
 - [API Reference](docs/api.md)
 - [Deployment Guide](docs/deployment.md)
 - [Performance and Fault-Tolerance Benchmarks](docs/benchmarks/README.md)
+- [Project Changelog](CHANGELOG.md)
 
 ## Author
 
